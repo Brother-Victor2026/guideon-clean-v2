@@ -4094,6 +4094,65 @@ app.post('/api/analyze', async (req, res) => {
   }
 });
 
+// ===== ASSISTANT DEVOIRS PAR PHOTO (28/11/2026, demande de Victor) =====
+// Double verification demandee par Victor pour les devoirs : on interroge Mistral (vision, deja
+// utilise par /api/analyze) ET Gemini (vision) INDEPENDAMMENT sur la meme image, puis on compare leurs
+// "REPONSE FINALE" respectives. En cas de desaccord, on le signale explicitement plutot que de repondre
+// avec une fausse assurance - aucune IA ne peut garantir une exactitude a 100%, donc on prefere le dire.
+app.post('/api/homework-help', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const { imageUrl, imageBase64 } = req.body;
+    if (!imageUrl && !imageBase64) return res.status(400).json({ error: 'Image requise' });
+    const img = imageUrl || `data:image/jpeg;base64,${imageBase64}`;
+
+    const prompt = `Tu es un assistant pédagogique. Voici la photo d'un exercice ou d'une épreuve. Lis attentivement l'énoncé, puis résous-le étape par étape en expliquant ton raisonnement clairement, comme pour un élève. Termine TOUJOURS ta réponse par une ligne séparée au format exact : "REPONSE FINALE: <ta réponse finale ici, courte>". Si l'énoncé n'est pas lisible ou ambigu, dis-le au lieu d'inventer.`;
+
+    async function askMistral() {
+      const r = await fetch('https://api.mistral.ai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': 'Bearer ' + process.env.MISTRAL_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'ministral-8b-2512', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: img }] }], max_tokens: 900 })
+      }).catch(() => null);
+      if (!r || !r.ok) return null;
+      const d = await r.json();
+      return d.choices?.[0]?.message?.content || null;
+    }
+    async function askGemini() {
+      if (!GEMINI_API_KEY) return null;
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 900 })
+      }).catch(() => null);
+      if (!r || !r.ok) return null;
+      const d = await r.json();
+      return d.choices?.[0]?.message?.content || null;
+    }
+
+    const [a1, a2] = await Promise.all([askMistral(), askGemini()]);
+    if (!a1 && !a2) return res.status(500).json({ error: "Les deux services d'analyse d'image sont indisponibles pour le moment." });
+
+    function extractFinal(text) {
+      if (!text) return null;
+      const m = text.match(/REPONSE FINALE\s*:\s*(.+)/i);
+      return m ? m[1].trim().toLowerCase().replace(/[.\s]+$/, '') : null;
+    }
+    const f1 = extractFinal(a1), f2 = extractFinal(a2);
+    const agree = (f1 && f2) ? (f1 === f2) : null; // null = comparaison impossible (un seul service a repondu)
+
+    res.json({
+      ok: true,
+      answer: a1 || a2,
+      secondOpinion: (a1 && a2) ? a2 : null,
+      agree,
+      disclaimer: agree === false
+        ? "⚠️ Mes deux vérifications ne sont pas arrivées à la même réponse finale — vérifie ce point avec ton professeur ou un camarade avant de rendre ce devoir."
+        : "ℹ️ Aucune IA ne peut garantir une exactitude à 100% : vérifie toujours une réponse importante avant de la rendre, surtout pour un devoir noté."
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.post('/api/checkboxes/save', async (req, res) => {
   try {
     const token = req.headers.authorization?.replace('Bearer ', '');
@@ -5603,6 +5662,42 @@ app.post('/api/scam-check', async (req, res) => {
     } else {
       res.json({ ok: true, found: false });
     }
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ===== VERIFICATEUR DE RUMEURS / FAUSSES INFORMATIONS (28/11/2026, demande de Victor) =====
+// Reutilise /api/search (deja en place) en self-fetch, meme pattern que /api/scam-check. Le verdict
+// est produit par l'IA mais STRICTEMENT a partir du texte de recherche retourne, jamais de memoire :
+// le prompt interdit explicitement d'inventer une confirmation/infirmation au-dela de ce qui est trouve.
+app.post('/api/fact-check', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const claim = String(req.body?.claim || '').trim().slice(0, 600);
+    if (!claim) return res.status(400).json({ error: 'Message à vérifier manquant' });
+
+    const r = await fetch(`http://localhost:${process.env.PORT || 9000}/api/search`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: claim }) });
+    const sd = await r.json();
+    const hasSources = sd && sd.success && sd.result;
+
+    if (!hasSources) {
+      return res.json({ ok: true, verdict: 'non_trouve', explanation: "Aucune source publique trouvée à ce sujet. Cela ne confirme ni n'infirme l'information : restez prudent(e) et évitez de la partager tant qu'elle n'est pas confirmée par une source fiable.", sources: [] });
+    }
+
+    const prompt = `Voici une information/rumeur reçue par un utilisateur : "${claim}"\n\nVoici ce qu'une recherche web a trouvé à ce sujet :\n${String(sd.result).slice(0, 1500)}\n\nEn te basant UNIQUEMENT sur ce texte de recherche (jamais sur ta mémoire ou une supposition), indique si cette information est "confirmée par des sources fiables", "contredite par des sources fiables", ou "ni confirmée ni infirmée clairement" par ce qui a été trouvé. Réponds en 2-3 phrases maximum, en français, de façon neutre. Ne prétends jamais une certitude que le texte de recherche ne permet pas d'établir.`;
+    const aiRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'openai/gpt-oss-20b', messages: [{ role: 'user', content: prompt }], max_tokens: 400, reasoning_effort: 'low' })
+    }).catch(() => null);
+
+    let explanation = String(sd.result).slice(0, 500);
+    if (aiRes && aiRes.ok) {
+      const ad = await aiRes.json();
+      explanation = ad.choices?.[0]?.message?.content || explanation;
+    }
+    res.json({ ok: true, verdict: 'analyse', explanation, sources: Array.isArray(sd.sources) ? sd.sources : [] });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
