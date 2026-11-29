@@ -12,6 +12,7 @@ import { Resend } from 'resend';
 import multer from 'multer';
 import PDFDocument from 'pdfkit';
 import pdfParse from 'pdf-parse';
+import vm from 'vm';
 
 const app = express();
 app.use(compression({ filter: (req, res) => req.path === '/api/chat' ? false : compression.filter(req, res) }));
@@ -1252,6 +1253,68 @@ try {
     }
   }
 } catch (e) { console.error('Faits fiables - unités:', e.message); }
+try {
+  // Verification de calcul (28-29/11/2026, demande de Victor) : detecte soit une chaine
+  // d'operations arithmetiques explicite (ex: "25*4+10", "(12+8)*3"), soit un pourcentage de type
+  // "25% de 1500" ou "25 % de 1500", soit une racine carree en francais ("racine carree de 144").
+  // Seule la PREMIERE expression trouvee est calculee avec precision, meme principe que les
+  // conversions d'unites ci-dessus : l'IA reste libre de traiter le reste du message normalement.
+  const msgForCalc = String(message || '');
+  let calcExprRaw = null, calcLabel = null;
+  const percentRe = /(\d+(?:[.,]\d+)?)\s*%\s*de\s*(\d+(?:[.,]\d+)?)/i;
+  const sqrtRe = /racine\s+(?:carr[ée]e\s+)?de\s+(\d+(?:[.,]\d+)?)/i;
+  const chainRe = /\d+(?:[.,]\d+)?\s*(?:[+\-*/^]\s*\d+(?:[.,]\d+)?\s*){1,}/;
+  let mp, ms, mc;
+  if ((mp = msgForCalc.match(percentRe))) {
+    const a = mp[1].replace(',', '.'), b = mp[2].replace(',', '.');
+    calcExprRaw = `(${b}*${a}/100)`;
+    calcLabel = `${mp[1]}% de ${mp[2]}`;
+  } else if ((ms = msgForCalc.match(sqrtRe))) {
+    const a = ms[1].replace(',', '.');
+    calcExprRaw = `sqrt(${a})`;
+    calcLabel = `racine carrée de ${ms[1]}`;
+  } else if ((mc = msgForCalc.match(chainRe))) {
+    calcExprRaw = mc[0].replace(/,/g, '.');
+    calcLabel = mc[0].trim();
+  }
+  if (calcExprRaw) {
+    try {
+      const result = safeEvalArithmetic(calcExprRaw);
+      const resultRounded = Math.round(result * 1e6) / 1e6;
+      factsContext += `\n\nFAIT FIABLE - calcul vérifié par exécution réelle (jamais deviné) : ${calcLabel} = ${resultRounded}. Utilise EXACTEMENT ce résultat si c'est bien le calcul demandé par l'utilisateur, plutôt que de le recalculer toi-même de tête.`;
+    } catch (calcErr) { /* Expression non reconnue par l'evaluateur sur (caractere non autorise, etc.) : l'IA repond normalement avec ses propres connaissances. */ }
+  }
+} catch (e) { console.error('Faits fiables - calcul:', e.message); }
+try {
+  // Base de connaissances personnelle (idee 1, 28-29/11/2026, demande de Victor) : si l'utilisateur
+  // fait explicitement reference a un document qu'il a deja envoye ("mon document", "mon cours",
+  // "mon contrat", "dans mon fichier", etc.), on cherche le document le plus pertinent dans
+  // user_documents (recherche simple par mots-cles, pas d'embeddings vectoriels disponibles sans
+  // service payant) et on injecte son contenu comme contexte fiable. Declenchement heuristique
+  // strict (comme le reste de cette section) pour eviter un appel Supabase a chaque message.
+  const docTriggerRe = /\bmon\s+(document|cours|contrat|fichier|texte|devoir|pdf|resume|résumé)\b|\bdans\s+mon\s+(document|cours|contrat|fichier|texte|devoir|pdf)\b|\bd['’]apr[eè]s\s+mon\b/i;
+  if (docTriggerRe.test(String(message || ''))) {
+    const { data: userDocs } = await sbAdmin.from('user_documents')
+      .select('id,title,content').eq('user_id', String(userId)).order('created_at', { ascending: false }).limit(20);
+    if (Array.isArray(userDocs) && userDocs.length > 0) {
+      // Classement simple par nombre de mots du message (hors mots vides courants) retrouves dans
+      // chaque document - pas une vraie recherche semantique, mais suffisant pour un petit nombre
+      // de documents par utilisateur et honnete sur ses limites (pas de comprehension du sens).
+      const stopWords = new Set(['mon','ma','mes','le','la','les','de','du','des','un','une','et','dans','sur','pour','avec','que','qui','ce','cette','document','cours','contrat','fichier','texte','devoir','pdf','resume','résumé']);
+      const queryWords = String(message || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !stopWords.has(w));
+      let best = null, bestScore = 0;
+      for (const d of userDocs) {
+        const contentLower = String(d.content || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+        let score = 0;
+        for (const w of queryWords) { if (contentLower.includes(w)) score++; }
+        if (score > bestScore) { bestScore = score; best = d; }
+      }
+      if (best && bestScore > 0) {
+        factsContext += `\n\nDOCUMENT PERSONNEL DE L'UTILISATEUR (titre : "${best.title}") - base-toi sur cet extrait pour repondre si la question s'y rapporte, et dis clairement si la reponse ne s'y trouve pas plutot que d'inventer :\n"""${String(best.content).slice(0, 3000)}"""`;
+      }
+    }
+  }
+} catch (e) { console.error('Faits fiables - documents personnels:', e.message); }
 
 let langInstructions = '';
 if (lang && lang !== 'auto') langInstructions = lang === 'fr' ? '\n\nRéponds UNIQUEMENT EN FRANÇAIS.' : '\n\nRéponds UNIQUEMENT EN ANGLAIS.';
@@ -3215,6 +3278,130 @@ function convertUnit(value, fromRaw, toRaw) {
   const valueInBase = value * fDef.v;
   return valueInBase / tDef.v;
 }
+// ===== Evaluateur arithmetique sur (28-29/11/2026, demande de Victor) =====
+// Objectif : pour un calcul non trivial detecte dans un message de chat, ne JAMAIS laisser le modele
+// de langage "deviner" le resultat en texte (source d'erreurs connue de toutes les IA generatives),
+// mais calculer le vrai resultat ici, de facon deterministe, et l'injecter comme fait fiable dans le
+// prompt systeme (meme principe que la conversion d'unites et le taux de change deja en place).
+// Implementation volontairement ecrite a la main (tokenizer + parser recursif) plutot que d'ajouter
+// une dependance externe ou d'utiliser eval()/Function() : seuls les operateurs + - * / ^ (), les
+// nombres et la fonction sqrt() sont reconnus, donc aucune execution de code arbitraire n'est possible
+// ici, contrairement a l'outil "Executer du code" (sandboxe separement, voir /api/execute-code).
+function tokenizeArithmetic(expr) {
+  const tokens = [];
+  let i = 0;
+  const s = expr;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === ' ' || c === '\t') { i++; continue; }
+    if (/[0-9.]/.test(c)) {
+      let j = i;
+      while (j < s.length && /[0-9.]/.test(s[j])) j++;
+      const numStr = s.slice(i, j);
+      if (!/^\d+(\.\d+)?$/.test(numStr)) throw new Error('Nombre invalide : ' + numStr);
+      tokens.push({ type: 'num', value: parseFloat(numStr) });
+      i = j; continue;
+    }
+    if (/[a-z]/i.test(c)) {
+      let j = i;
+      while (j < s.length && /[a-z]/i.test(s[j])) j++;
+      const word = s.slice(i, j).toLowerCase();
+      if (word !== 'sqrt') throw new Error('Fonction non reconnue : ' + word);
+      tokens.push({ type: 'func', value: 'sqrt' });
+      i = j; continue;
+    }
+    if ('+-*/^()'.includes(c)) { tokens.push({ type: 'op', value: c }); i++; continue; }
+    throw new Error('Caractere non autorise : ' + c);
+  }
+  return tokens;
+}
+// Grammaire : expr := term (('+'|'-') term)* ; term := factor (('*'|'/') factor)* ;
+// factor := power ; power := unary ('^' unary)* ; unary := ('-' unary) | primary ;
+// primary := nombre | 'sqrt' '(' expr ')' | '(' expr ')'
+function parseArithmeticTokens(tokens) {
+  let pos = 0;
+  function peek() { return tokens[pos]; }
+  function next() { return tokens[pos++]; }
+  function parseExpr() {
+    let v = parseTerm();
+    while (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+      const op = next().value;
+      const rhs = parseTerm();
+      v = op === '+' ? v + rhs : v - rhs;
+    }
+    return v;
+  }
+  function parseTerm() {
+    let v = parsePower();
+    while (peek() && peek().type === 'op' && (peek().value === '*' || peek().value === '/')) {
+      const op = next().value;
+      const rhs = parsePower();
+      if (op === '/' && rhs === 0) throw new Error('Division par zero');
+      v = op === '*' ? v * rhs : v / rhs;
+    }
+    return v;
+  }
+  function parsePower() {
+    let v = parseUnary();
+    if (peek() && peek().type === 'op' && peek().value === '^') {
+      next();
+      const rhs = parsePower(); // associativite a droite
+      v = Math.pow(v, rhs);
+    }
+    return v;
+  }
+  function parseUnary() {
+    if (peek() && peek().type === 'op' && peek().value === '-') { next(); return -parseUnary(); }
+    return parsePrimary();
+  }
+  function parsePrimary() {
+    const t = peek();
+    if (!t) throw new Error('Expression incomplete');
+    if (t.type === 'num') { next(); return t.value; }
+    if (t.type === 'func' && t.value === 'sqrt') {
+      next();
+      if (!peek() || peek().value !== '(') throw new Error('Parenthese attendue apres sqrt');
+      next();
+      const inner = parseExpr();
+      if (!peek() || peek().value !== ')') throw new Error('Parenthese fermante manquante');
+      next();
+      if (inner < 0) throw new Error('Racine carree d\'un nombre negatif');
+      return Math.sqrt(inner);
+    }
+    if (t.type === 'op' && t.value === '(') {
+      next();
+      const v = parseExpr();
+      if (!peek() || peek().value !== ')') throw new Error('Parenthese fermante manquante');
+      next();
+      return v;
+    }
+    throw new Error('Jeton inattendu');
+  }
+  const result = parseExpr();
+  if (pos !== tokens.length) throw new Error('Caracteres en trop apres l\'expression');
+  return result;
+}
+// Evalue une expression arithmetique textuelle. Lance une erreur explicite (jamais de NaN silencieux)
+// si l'expression est invalide, contient un caractere non autorise, une division par zero ou une
+// racine carree negative - l'appelant doit toujours encadrer l'appel d'un try/catch.
+function safeEvalArithmetic(rawExpr) {
+  const normalized = String(rawExpr || '').toLowerCase().trim();
+  if (!normalized) throw new Error('Expression vide');
+  if (normalized.length > 200) throw new Error('Expression trop longue');
+  const tokens = tokenizeArithmetic(normalized);
+  if (tokens.length === 0) throw new Error('Aucun jeton reconnu');
+  const result = parseArithmeticTokens(tokens);
+  if (!isFinite(result)) throw new Error('Resultat non fini');
+  return result;
+}
+app.get('/api/calc', (req, res) => {
+  try {
+    const expr = String(req.query.expr || '');
+    const result = safeEvalArithmetic(expr);
+    res.json({ expr, result });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
 app.get('/api/convert-unit', (req, res) => {
   try {
     const value = parseFloat(req.query.value);
@@ -6039,4 +6226,525 @@ app.delete('/api/tasks/:id', async (req, res) => {
     await fetch(`${DB}/tasks?id=eq.${req.params.id}&user_id=eq.${String(user.id)}`, { method: 'DELETE', headers: SB });
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ===== BASE DE CONNAISSANCES PERSONNELLE (idée 1, 28-29/11/2026, demande de Victor) =====
+// Permet de garder plusieurs documents (texte collé, ou texte extrait d'une photo via le modèle de
+// vision déjà utilisé par /api/analyze) pour que Guidéon puisse y répondre plus tard sans redemander
+// le fichier. Recherche simple par mots-clés (voir /api/chat) - pas d'embeddings vectoriels, trop
+// coûteux à héberger gratuitement ; limite honnêtement documentée côté client.
+app.post('/api/documents', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const title = String(req.body?.title || '').trim().slice(0, 150);
+    const content = String(req.body?.content || '').trim();
+    if (!title) return res.status(400).json({ error: 'Titre requis' });
+    if (!content) return res.status(400).json({ error: 'Contenu requis' });
+    if (content.length > 20000) return res.status(400).json({ error: 'Document trop long (20000 caractères maximum)' });
+    const { count } = await sbAdmin.from('user_documents').select('id', { count: 'exact', head: true }).eq('user_id', String(user.id));
+    if ((count || 0) >= 30) return res.status(400).json({ error: 'Limite de 30 documents enregistrés atteinte. Supprimez-en un avant d\'en ajouter un nouveau.' });
+    const { data, error } = await sbAdmin.from('user_documents').insert({ user_id: String(user.id), title, content }).select('id,title,created_at').single();
+    if (error) throw error;
+    res.json({ ok: true, document: data });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/documents', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const { data, error } = await sbAdmin.from('user_documents')
+      .select('id,title,created_at').eq('user_id', String(user.id)).order('created_at', { ascending: false }).limit(30);
+    if (error) throw error;
+    res.json({ ok: true, documents: data || [] });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/documents/:id', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'Identifiant invalide' });
+    const { data, error } = await sbAdmin.from('user_documents').select('id,title,content,created_at').eq('id', id).eq('user_id', String(user.id)).single();
+    if (error) return res.status(404).json({ error: 'Document introuvable' });
+    res.json({ ok: true, document: data });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/documents/:id', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'Identifiant invalide' });
+    const { error } = await sbAdmin.from('user_documents').delete().eq('id', id).eq('user_id', String(user.id));
+    if (error) throw error;
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ===== EXECUTEUR DE CODE JS COURT (idées 2+6 fusionnées, 28-29/11/2026, demande de Victor) =====
+// Sandbox Node "vm" : contexte totalement isolé (aucun require, aucun acces a process/fs/réseau),
+// delai maximum pour stopper une boucle infinie synchrone. Limite honnetement documentee cote
+// client : uniquement du JavaScript court et synchrone, pas d'acces reseau ni de Promise/async
+// garanti (le timeout vm ne peut pas interrompre du code asynchrone deja lance).
+app.post('/api/execute-code', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const code = String(req.body?.code || '');
+    if (!code.trim()) return res.status(400).json({ error: 'Code requis' });
+    if (code.length > 5000) return res.status(400).json({ error: 'Code trop long (5000 caractères maximum)' });
+    const logs = [];
+    const sandbox = {
+      console: {
+        log: (...args) => { logs.push(args.map(a => { try { return typeof a === 'string' ? a : JSON.stringify(a); } catch (e) { return String(a); } }).join(' ')); }
+      }
+    };
+    vm.createContext(sandbox);
+    let result;
+    try {
+      const script = new vm.Script(code);
+      result = script.runInContext(sandbox, { timeout: 2000 });
+    } catch (runErr) {
+      return res.json({ ok: true, logs, error: runErr.message, result: null });
+    }
+    let resultStr = null;
+    if (result !== undefined) {
+      try { resultStr = typeof result === 'string' ? result : JSON.stringify(result); } catch (e) { resultStr = String(result); }
+    }
+    res.json({ ok: true, logs, error: null, result: resultStr });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ===== TRADUCTION DE DOCUMENTS ENTIERS (idée 3, 28-29/11/2026, demande de Victor) =====
+async function translateChunk(text, target) {
+  const langpair = 'autodetect|' + target;
+  const url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) + '&langpair=' + encodeURIComponent(langpair);
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('Service de traduction indisponible');
+  const data = await r.json();
+  if (!data || !data.responseData || typeof data.responseData.translatedText !== 'string') throw new Error('Traduction indisponible');
+  return data.responseData.translatedText;
+}
+function splitTextIntoChunks(text, maxLen) {
+  const chunks = [];
+  const paragraphs = text.split(/\n+/);
+  let current = '';
+  for (const p of paragraphs) {
+    if ((current + '\n' + p).length > maxLen) {
+      if (current) chunks.push(current);
+      if (p.length > maxLen) {
+        for (let i = 0; i < p.length; i += maxLen) chunks.push(p.slice(i, i + maxLen));
+        current = '';
+      } else { current = p; }
+    } else { current = current ? current + '\n' + p : p; }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+app.post('/api/translate-document', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const { imageBase64, text, target } = req.body;
+    const targetLang = String(target || 'en').trim().slice(0, 10);
+    let sourceText = String(text || '').trim();
+    if (!sourceText && imageBase64) {
+      const img = `data:image/jpeg;base64,${imageBase64}`;
+      const prompt = 'Extrais UNIQUEMENT le texte visible sur cette image, mot pour mot, sans aucun commentaire ni reformulation. Si rien n\'est lisible, réponds exactement "AUCUN_TEXTE".';
+      const r = await fetch('https://api.mistral.ai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': 'Bearer ' + process.env.MISTRAL_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'ministral-8b-2512', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: img }] }], max_tokens: 1500 })
+      }).catch(() => null);
+      if (r && r.ok) { const d = await r.json(); sourceText = (d.choices?.[0]?.message?.content || '').trim(); }
+      if (!sourceText || sourceText === 'AUCUN_TEXTE') return res.status(400).json({ error: 'Aucun texte lisible trouvé sur cette image' });
+    }
+    if (!sourceText) return res.status(400).json({ error: 'Texte ou image requis' });
+    if (sourceText.length > 8000) return res.status(400).json({ error: 'Document trop long (8000 caractères maximum pour cette version)' });
+    const chunks = splitTextIntoChunks(sourceText, 450);
+    if (chunks.length > 25) return res.status(400).json({ error: 'Document trop long à traduire en une fois (trop de segments)' });
+    const translatedChunks = [];
+    for (const chunk of chunks) {
+      try { translatedChunks.push(await translateChunk(chunk, targetLang)); }
+      catch (e) { translatedChunks.push('[Segment non traduit : ' + e.message + ']'); }
+    }
+    const translatedText = translatedChunks.join('\n');
+
+    const doc = new PDFDocument({ margin: 50 });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename=document_traduit.pdf');
+    doc.pipe(res);
+    doc.fontSize(14).fillColor('#1e3a8a').text('Document traduit (' + targetLang.toUpperCase() + ')', { align: 'center' });
+    doc.moveDown(1);
+    doc.fontSize(10).fillColor('#000').text(translatedText, { align: 'left' });
+    doc.end();
+  } catch (e) {
+    console.error('ERREUR /api/translate-document:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ===== RELIRE MON TEXTE : CORRECTION + RESUME EN UN CLIC (idée 4, 28-29/11/2026) =====
+app.post('/api/proofread', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const text = String(req.body?.text || '').trim();
+    if (!text) return res.status(400).json({ error: 'Texte requis' });
+    if (text.length > 4000) return res.status(400).json({ error: 'Texte trop long (4000 caractères maximum)' });
+    const prompt = `Voici un texte écrit par un utilisateur. Fais 3 choses, dans cet ordre exact, chacune précédée EXACTEMENT du marqueur indiqué (sur sa propre ligne) :\n\nMARQUEUR_CORRIGE:\n(le texte corrigé : fautes d'orthographe, de grammaire et de ponctuation corrigées, en gardant le style et le sens d'origine, sans rien ajouter)\n\nMARQUEUR_SUGGESTIONS:\n(2 à 4 suggestions courtes pour améliorer la clarté ou le style, sous forme de liste à puces ; si le texte est déjà clair, dis-le simplement)\n\nMARQUEUR_RESUME:\n(un résumé du texte en 1 à 2 phrases)\n\nTexte a analyser :\n"""${text}"""`;
+    const messages = [{ role: 'user', content: prompt }];
+    let raw = null;
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages, temperature: 0.3, max_tokens: 1200 })
+      });
+      if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
+    } catch (e) { console.error('proofread groq:', e.message); }
+    if (!raw && GEMINI_API_KEY) {
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'gemini-2.0-flash', messages, temperature: 0.3 })
+        });
+        if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
+      } catch (e) { console.error('proofread gemini fallback:', e.message); }
+    }
+    if (!raw) return res.status(502).json({ error: 'Service indisponible pour le moment, réessayez.' });
+    function extractSection(marker, nextMarkers) {
+      const idx = raw.indexOf(marker);
+      if (idx === -1) return '';
+      let end = raw.length;
+      for (const nm of nextMarkers) { const i = raw.indexOf(nm, idx + marker.length); if (i !== -1 && i < end) end = i; }
+      return raw.slice(idx + marker.length, end).trim();
+    }
+    const corrected = extractSection('MARQUEUR_CORRIGE:', ['MARQUEUR_SUGGESTIONS:', 'MARQUEUR_RESUME:']);
+    const suggestions = extractSection('MARQUEUR_SUGGESTIONS:', ['MARQUEUR_RESUME:']);
+    const summary = extractSection('MARQUEUR_RESUME:', []);
+    res.json({ ok: true, corrected: corrected || raw, suggestions, summary });
+  } catch (e) {
+    console.error('ERREUR /api/proofread:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ===== MINI-OUTILS GENERES A LA DEMANDE (idée 5, 28-29/11/2026) =====
+// Securite : le HTML genere n'est JAMAIS insere directement dans la page principale de Guideon
+// (qui contient le jeton d'authentification en localStorage). Il est renvoye tel quel au client,
+// qui doit l'afficher UNIQUEMENT dans un <iframe sandbox="allow-scripts"> sans "allow-same-origin",
+// ce qui lui donne une origine opaque incapable de lire le localStorage/les cookies de l'app.
+app.post('/api/generate-tool', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const description = String(req.body?.description || '').trim();
+    if (!description) return res.status(400).json({ error: 'Description requise' });
+    if (description.length > 500) return res.status(400).json({ error: 'Description trop longue (500 caractères maximum)' });
+    const prompt = `Genere un unique fichier HTML autonome et complet (doctype, head, body) implementant l'outil suivant : "${description}".\nContraintes strictes :\n- CSS et JavaScript DOIVENT etre inclus en inline dans ce meme fichier (balises <style> et <script>), AUCUNE ressource externe (pas de CDN, pas de fetch, pas d'image externe).\n- Interface en francais, simple et fonctionnelle, mobile-friendly.\n- Reponds UNIQUEMENT avec le code HTML complet, sans aucune explication avant ou apres, sans balises de code markdown (pas de \`\`\`).`;
+    const messages = [{ role: 'user', content: prompt }];
+    let html = null;
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages, temperature: 0.5, max_tokens: 3000 })
+      });
+      if (r.ok) { const d = await r.json(); html = d.choices?.[0]?.message?.content || null; }
+    } catch (e) { console.error('generate-tool groq:', e.message); }
+    if (!html && GEMINI_API_KEY) {
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'gemini-2.0-flash', messages, temperature: 0.5 })
+        });
+        if (r.ok) { const d = await r.json(); html = d.choices?.[0]?.message?.content || null; }
+      } catch (e) { console.error('generate-tool gemini fallback:', e.message); }
+    }
+    if (!html) return res.status(502).json({ error: 'Service indisponible pour le moment, réessayez.' });
+    html = html.replace(/^```(?:html)?\s*/i, '').replace(/```\s*$/i, '').trim();
+    if (!/<html/i.test(html)) return res.status(502).json({ error: 'Le résultat généré n\'était pas une page HTML valide, réessayez avec une description différente.' });
+    res.json({ ok: true, html });
+  } catch (e) {
+    console.error('ERREUR /api/generate-tool:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ===== COMPARATEUR AUTOMATIQUE DE DOCUMENTS (idée 7, 28-29/11/2026) =====
+app.post('/api/compare-documents', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const { imageA, imageB } = req.body;
+    if (!imageA || !imageB) return res.status(400).json({ error: 'Deux images requises' });
+    for (const img of [imageA, imageB]) {
+      if (typeof img !== 'string' || !/^data:image\/(png|jpe?g);base64,/.test(img)) return res.status(400).json({ error: 'Format d\'image invalide (PNG ou JPEG attendu)' });
+      if (img.length > 10 * 1024 * 1024) return res.status(400).json({ error: 'Une des images est trop volumineuse' });
+    }
+    const prompt = 'Voici 2 documents (Document A puis Document B). Compare-les et presente un tableau markdown clair des differences importantes (prix, dates, clauses, montants, notes, ou tout autre element pertinent selon le type de document). Si un element n\'apparait que dans un seul document, indique-le. Reponds en francais, uniquement avec le tableau markdown et une courte phrase de synthese apres.';
+    const messages = [{ role: 'user', content: [
+      { type: 'text', text: prompt },
+      { type: 'image_url', image_url: imageA },
+      { type: 'image_url', image_url: imageB }
+    ] }];
+    let result = null;
+    try {
+      const r = await fetch('https://api.mistral.ai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': 'Bearer ' + process.env.MISTRAL_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'ministral-8b-2512', messages, max_tokens: 1200 })
+      });
+      if (r.ok) { const d = await r.json(); result = d.choices?.[0]?.message?.content || null; }
+    } catch (e) { console.error('compare-documents mistral:', e.message); }
+    if (!result && GEMINI_API_KEY) {
+      try {
+        const geminiMessages = [{ role: 'user', content: [
+          { type: 'text', text: prompt },
+          { type: 'image_url', image_url: { url: imageA } },
+          { type: 'image_url', image_url: { url: imageB } }
+        ] }];
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: geminiMessages, max_tokens: 1200 })
+        });
+        if (r.ok) { const d = await r.json(); result = d.choices?.[0]?.message?.content || null; }
+      } catch (e) { console.error('compare-documents gemini fallback:', e.message); }
+    }
+    if (!result) return res.status(502).json({ error: 'Service indisponible pour le moment, réessayez.' });
+    res.json({ ok: true, result });
+  } catch (e) {
+    console.error('ERREUR /api/compare-documents:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ===== RECHERCHE APPROFONDIE MULTI-ETAPES (idée 8, 28-29/11/2026) =====
+app.post('/api/deep-research', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const query = String(req.body?.query || '').trim();
+    if (!query) return res.status(400).json({ error: 'Question requise' });
+    if (query.length > 300) return res.status(400).json({ error: 'Question trop longue (300 caractères maximum)' });
+
+    let subQuestions = [query];
+    try {
+      const splitPrompt = `Decompose la question suivante en 2 ou 3 sous-questions de recherche complementaires et plus precises (une par ligne, commencant chacune par "Q: "), utiles pour repondre de facon complete. Si la question est deja simple et precise, renvoie-la seule. Question : "${query}"`;
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'openai/gpt-oss-20b', messages: [{ role: 'user', content: splitPrompt }], max_tokens: 300, reasoning_effort: 'low' })
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const content = d.choices?.[0]?.message?.content || '';
+        const found = [...content.matchAll(/Q:\s*(.+)/g)].map(m => m[1].trim()).filter(Boolean);
+        if (found.length > 0) subQuestions = found.slice(0, 3);
+      }
+    } catch (e) { console.error('deep-research split:', e.message); }
+
+    const searchResults = [];
+    for (const sq of subQuestions) {
+      try {
+        const r = await fetch(`http://localhost:${process.env.PORT || 9000}/api/search`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sq }) });
+        const sd = await r.json();
+        if (sd && sd.success && sd.result) searchResults.push({ question: sq, result: sd.result, sources: Array.isArray(sd.sources) ? sd.sources : [] });
+      } catch (e) { console.error('deep-research sub-search:', e.message); }
+    }
+    if (searchResults.length === 0) return res.status(502).json({ error: 'Aucune information trouvée pour cette recherche, réessayez avec une question différente.' });
+
+    const combinedText = searchResults.map(sr => `Sous-question : ${sr.question}\nResultats :\n${sr.result}`).join('\n\n');
+    const synthPrompt = `Voici des resultats de recherche web sur plusieurs angles d'une meme question : "${query}".\n\n${combinedText.slice(0, 6000)}\n\nRedige un rapport structure en francais (avec des sous-titres courts), en te basant UNIQUEMENT sur les faits ci-dessus, sans jamais inventer de chiffre ou de detail absent. Indique clairement si certains aspects de la question initiale n'ont pas pu etre couverts par ces resultats.`;
+    let report = combinedText.slice(0, 2000);
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: synthPrompt }], max_tokens: 1500, temperature: 0.4 })
+      });
+      if (r.ok) { const d = await r.json(); report = d.choices?.[0]?.message?.content || report; }
+    } catch (e) { console.error('deep-research synth:', e.message); }
+
+    const allSources = [];
+    const seenUrls = new Set();
+    for (const sr of searchResults) for (const s of sr.sources) { const url = s && s.url; if (url && !seenUrls.has(url)) { seenUrls.add(url); allSources.push(s); } }
+    res.json({ ok: true, report, subQuestions, sources: allSources.slice(0, 10) });
+  } catch (e) {
+    console.error('ERREUR /api/deep-research:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ===== QUIZ DE REVISION GENERE DEPUIS UN COURS (idée 9, 28-29/11/2026) =====
+app.post('/api/generate-quiz', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const { text, imageBase64, topic } = req.body;
+    let sourceText = String(text || '').trim();
+    const messages = [];
+    if (!sourceText && imageBase64) {
+      const img = `data:image/jpeg;base64,${imageBase64}`;
+      const prompt = `Regarde cette photo de cours. Genere exactement 5 questions de revision a choix multiple (4 options chacune, 1 seule correcte), au format EXACT suivant, repete pour chaque question, sans rien ecrire d'autre avant ou apres :\nQUESTION: (texte de la question)\nA: (option A)\nB: (option B)\nC: (option C)\nD: (option D)\nBONNE_REPONSE: (A, B, C ou D)\nEXPLICATION: (courte explication)`;
+      messages.push({ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: img }] });
+    } else {
+      if (!sourceText) return res.status(400).json({ error: 'Texte ou image de cours requis' });
+      if (sourceText.length > 4000) return res.status(400).json({ error: 'Texte trop long (4000 caractères maximum)' });
+      const prompt = `Voici un texte de cours :\n"""${sourceText}"""\n\nGenere exactement 5 questions de revision a choix multiple (4 options chacune, 1 seule correcte) sur ce texte, au format EXACT suivant, repete pour chaque question, sans rien ecrire d'autre avant ou apres :\nQUESTION: (texte de la question)\nA: (option A)\nB: (option B)\nC: (option C)\nD: (option D)\nBONNE_REPONSE: (A, B, C ou D)\nEXPLICATION: (courte explication)`;
+      messages.push({ role: 'user', content: prompt });
+    }
+    let raw = null;
+    try {
+      const useVision = !!(messages[0] && Array.isArray(messages[0].content));
+      if (useVision) {
+        const r = await fetch('https://api.mistral.ai/v1/chat/completions', {
+          method: 'POST', headers: { 'Authorization': 'Bearer ' + process.env.MISTRAL_API_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'ministral-8b-2512', messages, max_tokens: 1800 })
+        });
+        if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
+      } else {
+        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages, max_tokens: 1800, temperature: 0.5 })
+        });
+        if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
+      }
+    } catch (e) { console.error('generate-quiz primary:', e.message); }
+    if (!raw && GEMINI_API_KEY) {
+      try {
+        const geminiMessages = messages[0] && Array.isArray(messages[0].content)
+          ? [{ role: 'user', content: messages[0].content.map(c => c.type === 'image_url' ? { type: 'image_url', image_url: { url: c.image_url } } : c) }]
+          : messages;
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: geminiMessages, max_tokens: 1800 })
+        });
+        if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
+      } catch (e) { console.error('generate-quiz gemini fallback:', e.message); }
+    }
+    if (!raw) return res.status(502).json({ error: 'Service indisponible pour le moment, réessayez.' });
+
+    const blocks = raw.split(/(?=QUESTION:)/i).map(b => b.trim()).filter(b => /^QUESTION:/i.test(b));
+    const questions = [];
+    for (const b of blocks) {
+      const q = (b.match(/QUESTION:\s*(.+)/i) || [])[1];
+      const a = (b.match(/^A:\s*(.+)$/im) || [])[1];
+      const bb = (b.match(/^B:\s*(.+)$/im) || [])[1];
+      const c = (b.match(/^C:\s*(.+)$/im) || [])[1];
+      const d2 = (b.match(/^D:\s*(.+)$/im) || [])[1];
+      const correct = (b.match(/BONNE_REPONSE:\s*([ABCD])/i) || [])[1];
+      const explanation = (b.match(/EXPLICATION:\s*(.+)/i) || [])[1] || '';
+      if (q && a && bb && c && d2 && correct) {
+        questions.push({ question: q.trim(), options: { A: a.trim(), B: bb.trim(), C: c.trim(), D: d2.trim() }, correct: correct.toUpperCase(), explanation: explanation.trim() });
+      }
+    }
+    if (questions.length === 0) return res.status(502).json({ error: 'Impossible de générer un quiz à partir de ce contenu, réessayez.' });
+    res.json({ ok: true, questions, topic: String(topic || '').trim().slice(0, 100) || null });
+  } catch (e) {
+    console.error('ERREUR /api/generate-quiz:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/quiz-results', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const score = Number(req.body?.score);
+    const total = Number(req.body?.total);
+    if (!Number.isFinite(score) || !Number.isFinite(total) || total <= 0 || score < 0 || score > total) return res.status(400).json({ error: 'Score invalide' });
+    const topic = typeof req.body?.topic === 'string' ? req.body.topic.trim().slice(0, 100) || null : null;
+    const { data, error } = await sbAdmin.from('quiz_results').insert({ user_id: String(user.id), topic, score, total }).select().single();
+    if (error) throw error;
+    res.json({ ok: true, entry: data });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/quiz-results', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const { data, error } = await sbAdmin.from('quiz_results').select('id,topic,score,total,created_at')
+      .eq('user_id', String(user.id)).order('created_at', { ascending: false }).limit(20);
+    if (error) throw error;
+    res.json({ ok: true, results: data || [] });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ===== DECOMPOSEUR D'OBJECTIF EN ETAPES + RAPPELS LIES (idée 10, 28-29/11/2026) =====
+// Important : les ecarts de temps entre etapes sont calcules ICI, en JavaScript deterministe, a
+// partir d'un simple nombre de jours-avant-l'echeance que l'on demande a l'IA pour chaque etape -
+// jamais une date calculee par l'IA elle-meme (les modeles de langage sont connus pour se tromper
+// dans l'arithmetique de dates), meme principe de prudence que la verification de calcul (idee 2).
+app.post('/api/goal-breakdown', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const goal = String(req.body?.goal || '').trim();
+    const deadlineStr = String(req.body?.deadline || '').trim();
+    if (!goal) return res.status(400).json({ error: 'Objectif requis' });
+    if (goal.length > 300) return res.status(400).json({ error: 'Objectif trop long (300 caractères maximum)' });
+    const deadline = new Date(deadlineStr);
+    if (!deadlineStr || isNaN(deadline.getTime())) return res.status(400).json({ error: 'Échéance invalide' });
+    const now = new Date();
+    const totalDays = Math.ceil((deadline.getTime() - now.getTime()) / (24 * 3600 * 1000));
+    if (totalDays < 1) return res.status(400).json({ error: 'L\'échéance doit être dans le futur (au moins demain)' });
+    if (totalDays > 365) return res.status(400).json({ error: 'Échéance trop lointaine (1 an maximum pour cette version)' });
+
+    const prompt = `Objectif de l'utilisateur : "${goal}". Échéance dans ${totalDays} jours a partir d'aujourd'hui.\nDecompose cet objectif en 3 a 6 etapes concretes et actionnables, dans l'ordre chronologique. Pour chaque etape, indique un nombre de JOURS AVANT L'ECHEANCE (un entier, 0 = le jour de l'echeance elle-meme) auquel il est raisonnable de l'avoir terminee. Reponds UNIQUEMENT au format EXACT suivant, une ligne par etape, sans rien ecrire d'autre :\nETAPE: (description de l'etape) | JOURS_AVANT: (nombre entier)`;
+    let raw = null;
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: prompt }], max_tokens: 800, temperature: 0.4 })
+      });
+      if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
+    } catch (e) { console.error('goal-breakdown groq:', e.message); }
+    if (!raw && GEMINI_API_KEY) {
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: prompt }], max_tokens: 800 })
+        });
+        if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
+      } catch (e) { console.error('goal-breakdown gemini fallback:', e.message); }
+    }
+    if (!raw) return res.status(502).json({ error: 'Service indisponible pour le moment, réessayez.' });
+
+    const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+    const steps = [];
+    for (const line of lines) {
+      const m = line.match(/ETAPE:\s*(.+?)\s*\|\s*JOURS_AVANT:\s*(\d+)/i);
+      if (m) steps.push({ description: m[1].trim().slice(0, 300), daysBefore: Math.max(0, Math.min(totalDays, parseInt(m[2], 10))) });
+    }
+    if (steps.length === 0) return res.status(502).json({ error: 'Impossible de décomposer cet objectif, réessayez avec une description différente.' });
+
+    const createdReminders = [];
+    for (const step of steps) {
+      const remindAt = new Date(deadline.getTime() - step.daysBefore * 24 * 3600 * 1000);
+      if (remindAt.getTime() <= Date.now()) continue; // Etape deja passee (ex: "0 jours avant" si l'echeance est tres proche) : on ne cree pas de rappel dans le passe.
+      try {
+        const { reminder } = await createReminderRow(user.id, `Objectif "${goal}" — ${step.description}`, remindAt, null, 'objectif', null);
+        createdReminders.push(reminder);
+      } catch (e) { console.error('goal-breakdown reminder:', e.message); }
+    }
+    res.json({ ok: true, steps, remindersCreated: createdReminders.length, totalSteps: steps.length });
+  } catch (e) {
+    console.error('ERREUR /api/goal-breakdown:', e.message);
+    res.status(500).json({ error: e.message });
+  }
 });
