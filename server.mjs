@@ -6966,3 +6966,91 @@ app.post('/api/analyze-spreadsheet', async (req, res) => {
     res.status(500).json({ error: e.message });
   }
 });
+
+// ===== DOCUMENT LONG STRUCTURE PAR ETAPES (30/11/2026, demande de Victor) =====
+// Construit par etapes (plan d'abord, puis chaque section separement) plutot qu'en un seul
+// appel, pour une meilleure qualite sur les textes longs - principe deja explique a Victor
+// pour les autres fonctionnalites de redaction de cette session.
+app.post('/api/generate-longdoc', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const topic = String(req.body?.topic || '').trim();
+    const docType = String(req.body?.docType || 'document').trim().slice(0, 100);
+    if (!topic) return res.status(400).json({ error: 'Sujet requis' });
+    if (topic.length > 400) return res.status(400).json({ error: 'Sujet trop long (400 caractères maximum)' });
+
+    const planPrompt = `Je dois rediger un(e) ${docType} sur le sujet suivant : "${topic}".\nPropose un plan de 4 a 8 sections, dans l'ordre logique. Reponds UNIQUEMENT au format EXACT suivant, une ligne par section, sans rien ecrire d'autre :\nSECTION: (titre court de la section)`;
+    let planRaw = null;
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: planPrompt }], max_tokens: 400, temperature: 0.4 })
+      });
+      if (r.ok) { const d = await r.json(); planRaw = d.choices?.[0]?.message?.content || null; }
+    } catch (e) { console.error('generate-longdoc plan groq:', e.message); }
+    if (!planRaw && GEMINI_API_KEY) {
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: planPrompt }], max_tokens: 400 })
+        });
+        if (r.ok) { const d = await r.json(); planRaw = d.choices?.[0]?.message?.content || null; }
+      } catch (e) { console.error('generate-longdoc plan gemini fallback:', e.message); }
+    }
+    if (!planRaw) return res.status(502).json({ error: 'Service indisponible pour le moment, réessayez.' });
+
+    const titles = planRaw.split('\n').map(l => l.trim()).filter(Boolean)
+      .map(l => l.match(/SECTION:\s*(.+)/i)).filter(Boolean).map(m => m[1].trim().slice(0, 150)).slice(0, 8);
+    if (titles.length === 0) return res.status(502).json({ error: 'Impossible de générer un plan pour ce sujet, réessayez.' });
+
+    const sections = [];
+    let prevSummary = '';
+    for (const title of titles) {
+      const sectionPrompt = `Document en cours de redaction : "${docType}" sur le sujet "${topic}".\nSection precedente (resumee) : ${prevSummary ? prevSummary.slice(0, 500) : '(aucune, c\'est la premiere section)'}\n\nRedige maintenant le contenu complet de la section suivante, de maniere detaillee et coherente avec le reste du document, SANS repeter le titre (il sera affiche separement) : "${title}"`;
+      let content = null;
+      try {
+        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: sectionPrompt }], max_tokens: 900, temperature: 0.5 })
+        });
+        if (r.ok) { const d = await r.json(); content = d.choices?.[0]?.message?.content || null; }
+      } catch (e) { console.error('generate-longdoc section groq:', e.message); }
+      if (!content) content = '(Impossible de générer cette section pour le moment.)';
+      sections.push({ title, content });
+      prevSummary = content;
+    }
+
+    const fullText = sections.map(s => `${s.title}\n\n${s.content}`).join('\n\n\n');
+    res.json({ ok: true, topic, docType, sections, fullText });
+  } catch (e) {
+    console.error('ERREUR /api/generate-longdoc:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ===== EXPORT PDF GENERIQUE (document long OU conversation exportee) =====
+app.post('/api/export-text-pdf', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const title = String(req.body?.title || 'Document').trim().slice(0, 200);
+    const text = String(req.body?.text || '');
+    if (!text.trim()) return res.status(400).json({ error: 'Contenu requis' });
+    if (text.length > 60000) return res.status(400).json({ error: 'Contenu trop volumineux (60000 caractères maximum)' });
+
+    const doc = new PDFDocument({ margin: 50 });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename=export.pdf');
+    doc.pipe(res);
+    doc.fontSize(16).fillColor('#1e3a8a').text(title, { align: 'center' });
+    doc.moveDown(1.2);
+    doc.fontSize(10).fillColor('#000').text(text, { align: 'left' });
+    doc.end();
+  } catch (e) {
+    console.error('ERREUR /api/export-text-pdf:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
