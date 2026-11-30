@@ -6748,3 +6748,109 @@ app.post('/api/goal-breakdown', async (req, res) => {
     res.status(500).json({ error: e.message });
   }
 });
+
+// ===== AGENT MULTI-ETAPES (30/11/2026, demande de Victor) =====
+// Decoupe un objectif complexe en 3-5 sous-taches typees (recherche/redaction/calcul), execute
+// chacune reellement (recherche web interne, calcul verifie, ou redaction IA), puis synthetise un
+// resultat final. Meme principe de prudence que le decomposeur d'objectif et la verification de
+// calcul : le calcul d'une sous-tache est TOUJOURS fait par safeEvalArithmetic (jamais devine par
+// l'IA), et la recherche reutilise l'endroit interne /api/search deja utilise par deep-research.
+function detectArithmeticInText(text) {
+  const t = String(text || '');
+  const percentRe = /(\d+(?:[.,]\d+)?)\s*%\s*de\s*(\d+(?:[.,]\d+)?)/i;
+  const sqrtRe = /racine\s+(?:carr[ée]e\s+)?de\s+(\d+(?:[.,]\d+)?)/i;
+  const chainRe = /\d+(?:[.,]\d+)?\s*(?:[+\-*/^]\s*\d+(?:[.,]\d+)?\s*){1,}/;
+  let mp, ms, mc;
+  if ((mp = t.match(percentRe))) return { expr: `(${mp[2].replace(',', '.')}*${mp[1].replace(',', '.')}/100)`, label: `${mp[1]}% de ${mp[2]}` };
+  if ((ms = t.match(sqrtRe))) return { expr: `sqrt(${ms[1].replace(',', '.')})`, label: `racine carrée de ${ms[1]}` };
+  if ((mc = t.match(chainRe))) return { expr: mc[0].replace(/,/g, '.'), label: mc[0].trim() };
+  return null;
+}
+app.post('/api/agent-task', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const goal = String(req.body?.goal || '').trim();
+    if (!goal) return res.status(400).json({ error: 'Objectif requis' });
+    if (goal.length > 400) return res.status(400).json({ error: 'Objectif trop long (400 caractères maximum)' });
+
+    const planPrompt = `Objectif de l'utilisateur : "${goal}".\nDecompose cet objectif en 3 a 5 sous-taches concretes, dans l'ordre logique d'execution. Pour chaque sous-tache, indique son TYPE parmi exactement ces 3 valeurs : RECHERCHE (necessite une information a chercher sur le web), REDACTION (necessite d'ecrire/reformuler un texte), CALCUL (necessite un calcul numerique). Reponds UNIQUEMENT au format EXACT suivant, une ligne par sous-tache, sans rien ecrire d'autre :\nTACHE: (description courte et actionnable) | TYPE: (RECHERCHE ou REDACTION ou CALCUL)`;
+    let planRaw = null;
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: planPrompt }], max_tokens: 600, temperature: 0.4 })
+      });
+      if (r.ok) { const d = await r.json(); planRaw = d.choices?.[0]?.message?.content || null; }
+    } catch (e) { console.error('agent-task plan groq:', e.message); }
+    if (!planRaw && GEMINI_API_KEY) {
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: planPrompt }], max_tokens: 600 })
+        });
+        if (r.ok) { const d = await r.json(); planRaw = d.choices?.[0]?.message?.content || null; }
+      } catch (e) { console.error('agent-task plan gemini fallback:', e.message); }
+    }
+    if (!planRaw) return res.status(502).json({ error: 'Service indisponible pour le moment, réessayez.' });
+
+    const planLines = planRaw.split('\n').map(l => l.trim()).filter(Boolean);
+    const subtasks = [];
+    for (const line of planLines) {
+      const m = line.match(/TACHE:\s*(.+?)\s*\|\s*TYPE:\s*(RECHERCHE|REDACTION|CALCUL)/i);
+      if (m) subtasks.push({ title: m[1].trim().slice(0, 200), type: m[2].toUpperCase() });
+      if (subtasks.length >= 5) break;
+    }
+    if (subtasks.length === 0) return res.status(502).json({ error: 'Impossible de décomposer cet objectif, réessayez avec une description différente.' });
+
+    let contextSoFar = '';
+    for (const task of subtasks) {
+      try {
+        if (task.type === 'RECHERCHE') {
+          const r = await fetch(`http://localhost:${process.env.PORT || 9000}/api/search`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: task.title }) });
+          const sd = await r.json();
+          task.result = (sd && sd.success && sd.result) ? String(sd.result).slice(0, 1200) : 'Aucune information trouvée sur le web pour cette sous-tâche.';
+        } else if (task.type === 'CALCUL') {
+          const found = detectArithmeticInText(task.title);
+          if (found) {
+            const result = safeEvalArithmetic(found.expr);
+            task.result = `${found.label} = ${Math.round(result * 1e6) / 1e6} (calculé réellement, jamais deviné)`;
+          } else {
+            task.result = 'Aucune expression numérique claire détectée dans cette sous-tâche, étape ignorée (l\'agent ne devine jamais un calcul).';
+          }
+        } else {
+          const redactionPrompt = `Objectif global : "${goal}".\nContexte deja etabli par les etapes precedentes : ${contextSoFar ? contextSoFar.slice(0, 1000) : '(aucun pour l\'instant)'}\n\nRedige le contenu demande pour cette sous-tache precise, de maniere concise (quelques phrases a un court paragraphe) : "${task.title}"`;
+          let red = null;
+          try {
+            const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+              method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: redactionPrompt }], max_tokens: 500, temperature: 0.5 })
+            });
+            if (r.ok) { const d = await r.json(); red = d.choices?.[0]?.message?.content || null; }
+          } catch (e) { console.error('agent-task redaction groq:', e.message); }
+          task.result = red || 'Impossible de générer ce contenu pour le moment.';
+        }
+      } catch (e) {
+        console.error('agent-task subtask error:', e.message);
+        task.result = 'Erreur lors de l\'exécution de cette sous-tâche.';
+      }
+      contextSoFar += `\n- ${task.title} : ${task.result}`;
+    }
+
+    const synthPrompt = `Objectif initial de l'utilisateur : "${goal}".\n\nVoici le resultat de chaque sous-tache executee pour l'atteindre :\n${contextSoFar.slice(0, 5000)}\n\nRedige une synthese finale claire et directement utilisable en francais, qui reunit ces resultats en une reponse complete a l'objectif initial. Si une sous-tache a echoue ou n'a rien donne de concret, dis-le honnetement plutot que d'inventer.`;
+    let final = contextSoFar.slice(0, 1500);
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: synthPrompt }], max_tokens: 1500, temperature: 0.4 })
+      });
+      if (r.ok) { const d = await r.json(); final = d.choices?.[0]?.message?.content || final; }
+    } catch (e) { console.error('agent-task synth:', e.message); }
+
+    res.json({ ok: true, goal, subtasks, final });
+  } catch (e) {
+    console.error('ERREUR /api/agent-task:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
