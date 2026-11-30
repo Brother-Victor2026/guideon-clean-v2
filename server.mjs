@@ -91,6 +91,14 @@ function generateUserId(id) {
 
 function isSearchQuery(message) {
   const m = String(message || '').toLowerCase();
+  // Bug signale par Victor le 30/11/2026 (capture d'ecran "Dis Guidéon" -> reponse avec "Sources :
+  // Google News" alors qu'aucune recherche n'avait de sens) : un message qui ne fait qu'interpeller
+  // ou saluer Guideon par son propre nom declenchait a tort l'heuristique "deux mots avec Majuscule =
+  // nom propre a rechercher" plus bas (car "Dis" est capitalise en debut de phrase et "Guidéon" est
+  // capitalise aussi) - cette heuristique ne distinguait pas le nom de l'assistant lui-meme d'un vrai
+  // nom propre a chercher sur le web. Normalisation sans accents pour couvrir "Guideon"/"Guidéon"/"Guidon".
+  const mFlat = m.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (/^(dis|salut|coucou|hey|bonjour|bonsoir|yo|ok|d'accord)\s*,?\s*guideon\b/.test(mFlat) || /^guideon\s*[!.?]*$/.test(mFlat.trim())) return false;
   if (/\b(quel|quelle|quels|quelles)\s+(est|sont)\s+(mon|ma|mes|notre|nos)\b/.test(m)) return false;
   // Questions d'opinion / reflexion personnelle (philosophie, sens de la vie, gouts, avis) : jamais de
   // recherche web, meme si elles contiennent des mots comme "quel est" ou "est" (ex : "quel est la plus
