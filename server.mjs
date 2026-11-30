@@ -6854,3 +6854,115 @@ app.post('/api/agent-task', async (req, res) => {
     res.status(500).json({ error: e.message });
   }
 });
+
+// ===== LECTURE DE FEUILLE DE CALCUL CSV (30/11/2026, demande de Victor) =====
+// Limite honnete assumee : CSV uniquement (pas de .xlsx), car l'installation d'une
+// bibliotheque supplementaire (xlsx) s'est averee impossible dans cet environnement de
+// developpement cloud (registre npm inaccessible malgre plusieurs tentatives, probleme
+// reseau de l'environnement, pas du code) - a signaler a Victor plutot que de deviner un
+// contournement fragile. Analyse deterministe (totaux/moyennes calcules en JS, jamais par
+// l'IA) + question en langage naturel posee a l'IA sur un resume compact des donnees.
+function parseCsv(text) {
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n').filter(l => l.trim().length > 0);
+  if (lines.length === 0) return { headers: [], rows: [] };
+  function splitLine(line) {
+    // Analyseur CSV simple gerant les champs entre guillemets (virgule/guillemet echappes) -
+    // suffisant pour un export CSV standard (Excel, Google Sheets), pas une norme RFC4180 complete.
+    const out = []; let cur = ''; let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (inQuotes) {
+        if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else { inQuotes = false; } }
+        else cur += c;
+      } else {
+        if (c === '"') inQuotes = true;
+        else if (c === ',') { out.push(cur); cur = ''; }
+        else cur += c;
+      }
+    }
+    out.push(cur);
+    return out.map(s => s.trim());
+  }
+  const headers = splitLine(lines[0]);
+  const rows = lines.slice(1).map(splitLine);
+  return { headers, rows };
+}
+app.post('/api/analyze-spreadsheet', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const csvText = String(req.body?.csvText || '');
+    const question = String(req.body?.question || '').trim();
+    if (!csvText.trim()) return res.status(400).json({ error: 'Fichier CSV requis' });
+    if (csvText.length > 400000) return res.status(400).json({ error: 'Fichier trop volumineux (400 Ko maximum pour cette version)' });
+    if (!question) return res.status(400).json({ error: 'Question requise' });
+    if (question.length > 300) return res.status(400).json({ error: 'Question trop longue (300 caractères maximum)' });
+
+    const { headers, rows } = parseCsv(csvText);
+    if (headers.length === 0 || rows.length === 0) return res.status(400).json({ error: 'Impossible de lire ce fichier comme un CSV valide (en-têtes ou lignes manquantes)' });
+    const cappedRows = rows.slice(0, 2000);
+
+    // Statistiques deterministes par colonne (calculees en JS, jamais devinees par l'IA) :
+    // pour chaque colonne, on detecte si elle est numerique sur >= 80% des lignes non vides.
+    const colStats = headers.map((h, ci) => {
+      const values = cappedRows.map(r => r[ci]).filter(v => v !== undefined && v !== '');
+      const numeric = values.map(v => parseFloat(String(v).replace(',', '.'))).filter(v => !isNaN(v));
+      const isNumericCol = values.length > 0 && numeric.length / values.length >= 0.8;
+      if (isNumericCol) {
+        const sum = numeric.reduce((a, b) => a + b, 0);
+        const avg = sum / numeric.length;
+        return { name: h, type: 'numerique', count: numeric.length, sum: Math.round(sum * 100) / 100, avg: Math.round(avg * 100) / 100, min: Math.round(Math.min(...numeric) * 100) / 100, max: Math.round(Math.max(...numeric) * 100) / 100 };
+      }
+      return { name: h, type: 'texte', count: values.length, uniqueCount: new Set(values).size };
+    });
+
+    // Graphique simple : premiere colonne texte (categorie) x premiere colonne numerique (valeur),
+    // somme regroupee par categorie - calcule en JS, jamais par l'IA.
+    let chartData = null;
+    const catIdx = headers.findIndex((h, i) => colStats[i].type === 'texte');
+    const numIdx = headers.findIndex((h, i) => colStats[i].type === 'numerique');
+    if (catIdx !== -1 && numIdx !== -1) {
+      const grouped = {};
+      for (const r of cappedRows) {
+        const cat = String(r[catIdx] || '').trim() || '(vide)';
+        const val = parseFloat(String(r[numIdx] || '').replace(',', '.'));
+        if (!isNaN(val)) grouped[cat] = (grouped[cat] || 0) + val;
+      }
+      const entries = Object.entries(grouped).sort((a, b) => b[1] - a[1]).slice(0, 15);
+      if (entries.length > 1) {
+        chartData = { labelColumn: headers[catIdx], valueColumn: headers[numIdx], labels: entries.map(e => e[0]), values: entries.map(e => Math.round(e[1] * 100) / 100) };
+      }
+    }
+
+    const statsText = colStats.map(c => c.type === 'numerique'
+      ? `- ${c.name} (numérique) : somme=${c.sum}, moyenne=${c.avg}, min=${c.min}, max=${c.max}, sur ${c.count} valeurs`
+      : `- ${c.name} (texte) : ${c.uniqueCount} valeurs distinctes sur ${c.count}`
+    ).join('\n');
+    const sampleRowsText = cappedRows.slice(0, 15).map(r => headers.map((h, i) => `${h}=${r[i] ?? ''}`).join(', ')).join('\n');
+    const prompt = `Voici des donnees issues d'un fichier CSV de ${rows.length} lignes et ${headers.length} colonnes (${headers.join(', ')}).\n\nStatistiques EXACTES deja calculees (base-toi UNIQUEMENT sur ces chiffres pour toute statistique, ne recalcule jamais toi-meme) :\n${statsText}\n\nExemple des 15 premieres lignes :\n${sampleRowsText}\n\nQuestion de l'utilisateur sur ces donnees : "${question}"\n\nReponds en francais, de maniere precise, en te basant uniquement sur les statistiques exactes ci-dessus et les donnees visibles. Si la question demande un chiffre que tu ne peux pas deduire avec certitude des donnees fournies, dis-le honnetement plutot que d'inventer.`;
+    let answer = null;
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: prompt }], max_tokens: 900, temperature: 0.3 })
+      });
+      if (r.ok) { const d = await r.json(); answer = d.choices?.[0]?.message?.content || null; }
+    } catch (e) { console.error('analyze-spreadsheet groq:', e.message); }
+    if (!answer && GEMINI_API_KEY) {
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: prompt }], max_tokens: 900 })
+        });
+        if (r.ok) { const d = await r.json(); answer = d.choices?.[0]?.message?.content || null; }
+      } catch (e) { console.error('analyze-spreadsheet gemini fallback:', e.message); }
+    }
+    if (!answer) return res.status(502).json({ error: 'Service indisponible pour le moment, réessayez.' });
+
+    res.json({ ok: true, answer, columns: headers, rowCount: rows.length, colStats, chartData });
+  } catch (e) {
+    console.error('ERREUR /api/analyze-spreadsheet:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
