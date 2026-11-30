@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#1a0f3a"><script src="clear-cache.js">function exportCC37(){let text='=== TRANSCRIPTION GUIDÉON ===\n\n';const items=document.querySelectorAll('#ccHistory37 div[data-caption]');items.forEach(item=>{text+=item.getAttribute('data-caption')+'\n';});const blob=new Blob([text],{type:'text/plain'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='captions-guideon.txt';a.click();}
+<meta name="theme-color" content="#1a0f3a"><script src="clear-cache.js"></script><script>function exportCC37(){let text='=== TRANSCRIPTION GUIDÉON ===\n\n';const items=document.querySelectorAll('#ccHistory37 div[data-caption]');items.forEach(item=>{text+=item.getAttribute('data-caption')+'\n';});const blob=new Blob([text],{type:'text/plain'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='captions-guideon.txt';a.click();}
 
 
 
@@ -37,7 +37,7 @@ function loadAppVersion(){
     }
   }).catch(e=>console.log('Version fetch error:',e));
 }
-</script><script src="attach-listeners.js">function exportCC37(){let text='=== TRANSCRIPTION GUIDÉON ===\n\n';const items=document.querySelectorAll('#ccHistory37 div[data-caption]');items.forEach(item=>{text+=item.getAttribute('data-caption')+'\n';});const blob=new Blob([text],{type:'text/plain'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='captions-guideon.txt';a.click();}
+</script><script src="attach-listeners.js"></script><script>function exportCC37(){let text='=== TRANSCRIPTION GUIDÉON ===\n\n';const items=document.querySelectorAll('#ccHistory37 div[data-caption]');items.forEach(item=>{text+=item.getAttribute('data-caption')+'\n';});const blob=new Blob([text],{type:'text/plain'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='captions-guideon.txt';a.click();}
 
 
 
@@ -4720,7 +4720,7 @@ function analyzeHomework(){
   resEl.innerHTML = '<p style="color:#9ca3af;font-size:12px;">⏳ Analyse en cours (double vérification)...</p>';
   const reader = new FileReader();
   reader.onload = function(e){
-    previewEl.innerHTML = '<img src="' + e.target.result + '" style="max-width:100%;max-height:160px;border-radius:8px;">';
+    previewEl.innerHTML = '<img src="' + e.target.result + '" onclick="gOpenImageLightbox(this.src)" style="max-width:100%;max-height:160px;border-radius:8px;cursor:zoom-in;" title="Cliquer pour agrandir">';
     const base64 = String(e.target.result).split(',')[1];
     fetch('/api/homework-help', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ imageBase64: base64 }) })
       .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
@@ -5063,9 +5063,23 @@ function runGoalBreakdown(){
       let html = '<div style="background:#0f0f1a;border:1px solid #2d1b69;border-radius:8px;padding:10px;color:#e5e7eb;font-size:12.5px;">';
       html += '<p style="margin:0 0 8px;color:#22c55e;">✅ ' + res.d.remindersCreated + ' rappel(s) programmé(s) sur ' + res.d.totalSteps + ' étape(s).</p>';
       html += '<ol style="margin:0;padding-left:18px;">' + res.d.steps.map(function(s){ return '<li style="margin-bottom:4px;">' + String(s.description).replace(/</g,'&lt;') + '</li>'; }).join('') + '</ol></div>';
+      if (Array.isArray(res.d.reminderIds) && res.d.reminderIds.length > 0) {
+        html += '<button onclick=\'gCancelGoalReminders(' + JSON.stringify(res.d.reminderIds) + ', this)\' style="width:100%;padding:10px;background:#7f1d1d;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:600;margin-top:8px;">🗑️ Annuler ces rappels</button>';
+      }
       resEl.innerHTML = html;
     })
     .catch(function(e){ resEl.innerHTML = '<p style="color:#ef4444;font-size:12px;">❌ ' + e.message + '</p>'; });
+}
+function gCancelGoalReminders(ids, btnEl){
+  const tok = localStorage.getItem('gtoken');
+  btnEl.disabled = true; btnEl.textContent = '⏳ Annulation...';
+  Promise.all(ids.map(function(id){
+    return fetch('/api/reminders/' + id, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + tok } }).then(function(r){ return r.ok; }).catch(function(){ return false; });
+  })).then(function(results){
+    const okCount = results.filter(Boolean).length;
+    if (okCount === ids.length) { btnEl.textContent = '✅ Rappels annulés'; btnEl.style.background = '#166534'; }
+    else { btnEl.textContent = '⚠️ ' + okCount + '/' + ids.length + ' annulé(s)'; btnEl.disabled = false; }
+  });
 }
 
 function runAgentTask(){
@@ -5201,6 +5215,17 @@ function runExportChatPdf(){
     text += who + ' :\n' + (m.content || '') + '\n\n';
   });
   downloadPdfFromServer('conversation-guideon-' + Date.now() + '.pdf', title, text, resEl);
+}
+
+function gOpenImageLightbox(src){
+  const existing = document.getElementById('gImgLightbox');
+  if (existing) existing.remove();
+  const ov = document.createElement('div');
+  ov.id = 'gImgLightbox';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.92);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  ov.innerHTML = '<img src="' + src + '" style="max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;">';
+  ov.onclick = function(){ ov.remove(); };
+  document.body.appendChild(ov);
 }
 
 // ===== Résumé automatique de texte (IA) =====

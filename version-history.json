@@ -1,7 +1,55 @@
 {
-  "current_version": "1.0.381",
-  "last_update": "27/11/2026 14:35:19",
+  "current_version": "1.0.393",
+  "last_update": "01/12/2026 00:33:53",
   "history": [
+    {
+      "version": "1.0.393",
+      "date": "01/12/2026 00:33:53",
+      "type": "auto",
+      "changes": "Correction racine du gel de l'onglet Mises à jour (script loadAppVersion mort réactivé) + agrandissement photo devoirs + bouton Annuler les rappels + journalisation diagnostique devoirs"
+    },
+    {
+      "version": "1.0.392",
+      "date": "30/11/2026 11:14:54",
+      "type": "auto",
+      "changes": "Correction : \"Dis Guidéon\" déclenchait à tort une recherche web (Sources : Google News)"
+    },
+    {
+      "version": "1.0.391",
+      "date": "30/11/2026 06:16:33",
+      "type": "auto",
+      "changes": "Documents longs rédigés par étapes + export d'une conversation en PDF"
+    },
+    {
+      "version": "1.0.390",
+      "date": "30/11/2026 06:12:16",
+      "type": "auto",
+      "changes": "Analyse de fichier CSV avec graphique (statistiques toujours calculées exactement)"
+    },
+    {
+      "version": "1.0.389",
+      "date": "30/11/2026 01:30:20",
+      "type": "auto",
+      "changes": "Agent multi-étapes (recherche, calcul vérifié, rédaction)"
+    },
+    {
+      "version": "1.0.388",
+      "date": "30/11/2026 01:20:42",
+      "type": "auto",
+      "changes": "Correction : sélection de fichier limitée à l'appareil photo sur les outils photo"
+    },
+    {
+      "version": "1.0.387",
+      "date": "29/11/2026 07:12:21",
+      "type": "auto",
+      "changes": "10 fonctionnalités IA avancée (documents, exécuteur de code, traduction, quiz, etc.)"
+    },
+    {
+      "version": "1.0.386",
+      "date": "28/11/2026 21:16:07",
+      "type": "auto",
+      "changes": "Mode faible connexion et mot-clé vocal déplacés en onglets Paramètres indépendants"
+    },
     {
       "version": "1.0.381",
       "date": "27/11/2026 14:35:20",

@@ -4305,28 +4305,37 @@ app.post('/api/homework-help', async (req, res) => {
 
     const prompt = `Tu es un assistant pédagogique. Voici la photo d'un exercice ou d'une épreuve. Lis attentivement l'énoncé, puis résous-le étape par étape en expliquant ton raisonnement clairement, comme pour un élève. Termine TOUJOURS ta réponse par une ligne séparée au format exact : "REPONSE FINALE: <ta réponse finale ici, courte>". Si l'énoncé n'est pas lisible ou ambigu, dis-le au lieu d'inventer.`;
 
+    // Journalisation ajoutee le 30/11/2026 (Victor a signale "Les deux services d'analyse d'image
+    // sont indisponibles" de facon repetee, sans qu'aucun log n'existait jusqu'ici pour comprendre
+    // pourquoi - cette route avalait silencieusement toute erreur HTTP ou reseau des deux services).
     async function askMistral() {
-      const r = await fetch('https://api.mistral.ai/v1/chat/completions', {
-        method: 'POST', headers: { 'Authorization': 'Bearer ' + process.env.MISTRAL_API_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'ministral-8b-2512', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: img }] }], max_tokens: 900 })
-      }).catch(() => null);
-      if (!r || !r.ok) return null;
-      const d = await r.json();
-      return d.choices?.[0]?.message?.content || null;
+      try {
+        const r = await fetch('https://api.mistral.ai/v1/chat/completions', {
+          method: 'POST', headers: { 'Authorization': 'Bearer ' + process.env.MISTRAL_API_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'ministral-8b-2512', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: img }] }], max_tokens: 900 })
+        });
+        if (!r.ok) { console.error('[homework-help] Mistral HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
+        const d = await r.json();
+        return d.choices?.[0]?.message?.content || null;
+      } catch (e) { console.error('[homework-help] Mistral exception:', e.message); return null; }
     }
     async function askGemini() {
-      if (!GEMINI_API_KEY) return null;
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
-        method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 900 })
-      }).catch(() => null);
-      if (!r || !r.ok) return null;
-      const d = await r.json();
-      return d.choices?.[0]?.message?.content || null;
+      if (!GEMINI_API_KEY) { console.error('[homework-help] Gemini ignoré : GEMINI_API_KEY absente'); return null; }
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 900 })
+        });
+        if (!r.ok) { console.error('[homework-help] Gemini HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
+        const d = await r.json();
+        return d.choices?.[0]?.message?.content || null;
+      } catch (e) { console.error('[homework-help] Gemini exception:', e.message); return null; }
     }
 
+    const imgSizeKo = Math.round((img.length * 0.75) / 1024);
+    console.log('[homework-help] Requête reçue, taille image ≈', imgSizeKo, 'Ko');
     const [a1, a2] = await Promise.all([askMistral(), askGemini()]);
-    if (!a1 && !a2) return res.status(500).json({ error: "Les deux services d'analyse d'image sont indisponibles pour le moment." });
+    if (!a1 && !a2) { console.error('[homework-help] Les deux services ont échoué, voir logs ci-dessus pour la cause exacte.'); return res.status(500).json({ error: "Les deux services d'analyse d'image sont indisponibles pour le moment." }); }
 
     function extractFinal(text) {
       if (!text) return null;
@@ -6750,7 +6759,7 @@ app.post('/api/goal-breakdown', async (req, res) => {
         createdReminders.push(reminder);
       } catch (e) { console.error('goal-breakdown reminder:', e.message); }
     }
-    res.json({ ok: true, steps, remindersCreated: createdReminders.length, totalSteps: steps.length });
+    res.json({ ok: true, steps, remindersCreated: createdReminders.length, totalSteps: steps.length, reminderIds: createdReminders.map(r => r.id) });
   } catch (e) {
     console.error('ERREUR /api/goal-breakdown:', e.message);
     res.status(500).json({ error: e.message });
