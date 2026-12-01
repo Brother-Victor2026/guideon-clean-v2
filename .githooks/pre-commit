@@ -1,0 +1,7 @@
+#!/bin/sh
+# Hook de versionnement automatique de Guidéon.
+# Exécuté avant chaque commit : incrémente package.json, met à jour
+# version-history.json et les repères de version dans public/index.html,
+# puis ajoute ces fichiers au commit en cours.
+node auto-version.js
+git add package.json version-history.json public/index.html

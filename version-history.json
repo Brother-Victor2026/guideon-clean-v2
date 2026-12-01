@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.394",
-  "last_update": "01/12/2026 11:30:46",
+  "current_version": "1.0.395",
+  "last_update": "01/12/2026 11:37:43",
   "history": [
+    {
+      "version": "1.0.395",
+      "date": "01/12/2026 11:37:43",
+      "type": "auto",
+      "changes": "Auto-update"
+    },
     {
       "version": "1.0.394",
       "date": "01/12/2026 11:30:46",
