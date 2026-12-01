@@ -21,7 +21,7 @@ const API_KEY = process.env.GROQ_API_KEY;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 // 11/11/2026 : bascule de secours vers l'API Gemini (endpoint compatible OpenAI) quand Groq renvoie
 // un quota depasse (429). Demande de Victor : Groq plafonne a 8K TPM / 200K TPD sur son compte, et il
-// n'a pas les moyens de passer a un plan payant. gemini-2.0-flash est gratuit (aucune carte requise),
+// n'a pas les moyens de passer a un plan payant. gemini-3.8-flash est gratuit (aucune carte requise),
 // verifie sur la doc officielle Google (ai.google.dev/gemini-api/docs/rate-limits) avec un plafond
 // bien plus large (1 000 000 TPM / 1 500 RPD). Le format de requete/reponse etant compatible OpenAI,
 // on peut reutiliser exactement le meme format de messages et le meme parsing de flux SSE que pour Groq.
@@ -31,7 +31,7 @@ async function callGeminiFallback(messages, temperature) {
     const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
       method: "POST",
       headers: { "Authorization": `Bearer ${GEMINI_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "gemini-2.0-flash", messages, temperature: isNaN(temperature) ? 0.7 : temperature, stream: true })
+      body: JSON.stringify({ model: "gemini-3.8-flash", messages, temperature: isNaN(temperature) ? 0.7 : temperature, stream: true })
     });
     return r.ok ? r : null;
   } catch (e) {
@@ -3889,7 +3889,7 @@ app.post('/api/summarize', async (req, res) => {
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-2.0-flash', messages, temperature: 0.4 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages, temperature: 0.4 })
         });
         if (r.ok) { const d = await r.json(); summary = d.choices?.[0]?.message?.content?.trim() || null; }
       } catch (e) { console.error('summarize gemini fallback:', e.message); }
@@ -4256,14 +4256,14 @@ app.post('/api/analyze', async (req, res) => {
       const errText = await r.text();
       console.error('Mistral analyse image erreur:', r.status, errText.slice(0, 300));
       // 11/11/2026 : si Mistral refuse (quota depasse ou autre erreur), on tente Gemini en secours -
-      // gemini-2.0-flash supporte aussi la vision via l'endpoint compatible OpenAI, meme cle deja en
+      // gemini-3.8-flash supporte aussi la vision via l'endpoint compatible OpenAI, meme cle deja en
       // place pour le chat. Demande de Victor : augmenter la marge dispo pour l'analyse de documents.
       console.error('Tentative de bascule Gemini pour analyse image...');
       const geminiRes = GEMINI_API_KEY ? await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
         method: "POST",
         headers: { "Authorization": `Bearer ${GEMINI_API_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: "gemini-2.0-flash",
+          model: "gemini-3.8-flash",
           messages: [{ role: 'user', content: [
             { type: 'text', text: prompt },
             { type: 'image_url', image_url: { url: img } }
@@ -4324,7 +4324,7 @@ app.post('/api/homework-help', async (req, res) => {
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 900 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 900 })
         });
         if (!r.ok) { console.error('[homework-help] Gemini HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
         const d = await r.json();
@@ -6433,7 +6433,7 @@ app.post('/api/proofread', async (req, res) => {
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-2.0-flash', messages, temperature: 0.3 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages, temperature: 0.3 })
         });
         if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
       } catch (e) { console.error('proofread gemini fallback:', e.message); }
@@ -6483,7 +6483,7 @@ app.post('/api/generate-tool', async (req, res) => {
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-2.0-flash', messages, temperature: 0.5 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages, temperature: 0.5 })
         });
         if (r.ok) { const d = await r.json(); html = d.choices?.[0]?.message?.content || null; }
       } catch (e) { console.error('generate-tool gemini fallback:', e.message); }
@@ -6533,7 +6533,7 @@ app.post('/api/compare-documents', async (req, res) => {
         ] }];
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: geminiMessages, max_tokens: 1200 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: geminiMessages, max_tokens: 1200 })
         });
         if (r.ok) { const d = await r.json(); result = d.choices?.[0]?.message?.content || null; }
       } catch (e) { console.error('compare-documents gemini fallback:', e.message); }
@@ -6645,7 +6645,7 @@ app.post('/api/generate-quiz', async (req, res) => {
           : messages;
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: geminiMessages, max_tokens: 1800 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: geminiMessages, max_tokens: 1800 })
         });
         if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
       } catch (e) { console.error('generate-quiz gemini fallback:', e.message); }
@@ -6735,7 +6735,7 @@ app.post('/api/goal-breakdown', async (req, res) => {
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: prompt }], max_tokens: 800 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: prompt }], max_tokens: 800 })
         });
         if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
       } catch (e) { console.error('goal-breakdown gemini fallback:', e.message); }
@@ -6805,7 +6805,7 @@ app.post('/api/agent-task', async (req, res) => {
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: planPrompt }], max_tokens: 600 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: planPrompt }], max_tokens: 600 })
         });
         if (r.ok) { const d = await r.json(); planRaw = d.choices?.[0]?.message?.content || null; }
       } catch (e) { console.error('agent-task plan gemini fallback:', e.message); }
@@ -6970,7 +6970,7 @@ app.post('/api/analyze-spreadsheet', async (req, res) => {
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: prompt }], max_tokens: 900 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: prompt }], max_tokens: 900 })
         });
         if (r.ok) { const d = await r.json(); answer = d.choices?.[0]?.message?.content || null; }
       } catch (e) { console.error('analyze-spreadsheet gemini fallback:', e.message); }
@@ -7011,7 +7011,7 @@ app.post('/api/generate-longdoc', async (req, res) => {
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-2.0-flash', messages: [{ role: 'user', content: planPrompt }], max_tokens: 400 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: planPrompt }], max_tokens: 400 })
         });
         if (r.ok) { const d = await r.json(); planRaw = d.choices?.[0]?.message?.content || null; }
       } catch (e) { console.error('generate-longdoc plan gemini fallback:', e.message); }
