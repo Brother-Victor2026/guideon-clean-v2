@@ -3640,21 +3640,31 @@ app.get('/api-test', (req, res) => { res.sendFile('/data/data/com.termux/files/h
 
 // Endpoint version
 app.get('/api/version', (req, res) => {
-  res.json({ 
+  // Changelog "de secours" utilise uniquement si version-history.json est illisible ou ne contient
+  // aucune entree exploitable - sinon, le changelog ci-dessous est construit DYNAMIQUEMENT a partir
+  // des vraies entrees recentes (corrige le 02/12/2026 : Victor a remarque, captures d'ecran a
+  // l'appui, que ce texte restait fige depuis la v1.0.381 alors que le numero de version et la date
+  // se mettaient a jour tout seuls a chaque commit - ce tableau etait ecrit en dur et jamais relu).
+  let changelog = [
+    "✨ Endpoint /api/sessions/logout-others",
+    "🎨 Interface d'inscription améliorée",
+    "🔐 Nouvelles options de confidentialité",
+    "📊 Statistiques détaillées"
+  ];
+  let releaseDate = "N/A";
+  try {
+    const history = JSON.parse(fs.readFileSync('version-history.json', 'utf-8'));
+    releaseDate = history.history[0]?.date || "N/A";
+    const recent = (history.history || [])
+      .filter(h => h && h.changes && h.changes !== 'Auto-update')
+      .slice(0, 5);
+    if (recent.length) changelog = recent.map(h => `v${h.version} — ${h.changes}`);
+  } catch (e) {}
+  res.json({
     current: VERSION,
     latest: VERSION,
-    changelog: [
-      "✨ Endpoint /api/sessions/logout-others",
-      "🎨 Interface d'inscription améliorée",
-      "🔐 Nouvelles options de confidentialité",
-      "📊 Statistiques détaillées"
-    ],
-        releaseDate: (() => {
-    try {
-      const history = JSON.parse(fs.readFileSync('version-history.json', 'utf-8'));
-      return history.history[0]?.date || "N/A";
-    } catch(e) { return "N/A"; }
-  })(),
+    changelog,
+    releaseDate,
     updateAvailable: false
   });
 });
@@ -4290,9 +4300,11 @@ app.post('/api/analyze', async (req, res) => {
 });
 
 // ===== ASSISTANT DEVOIRS PAR PHOTO (28/11/2026, demande de Victor) =====
-// Double verification demandee par Victor pour les devoirs : on interroge Mistral (vision, deja
-// utilise par /api/analyze) ET Gemini (vision) INDEPENDAMMENT sur la meme image, puis on compare leurs
-// "REPONSE FINALE" respectives. En cas de desaccord, on le signale explicitement plutot que de repondre
+// Double verification demandee par Victor pour les devoirs : on interroge Groq (vision, modele
+// qwen/qwen3.8-27b - remplace Mistral le 02/12/2026 car Mistral exige une carte bancaire pour son
+// API payante que Victor n'a pas, alors que Groq est deja utilise sans carte pour le chat texte)
+// ET Gemini (vision) INDEPENDAMMENT sur la meme image, puis on compare leurs "REPONSE FINALE"
+// respectives. En cas de desaccord, on le signale explicitement plutot que de repondre
 // avec une fausse assurance - aucune IA ne peut garantir une exactitude a 100%, donc on prefere le dire.
 app.post('/api/homework-help', async (req, res) => {
   try {
@@ -4303,28 +4315,31 @@ app.post('/api/homework-help', async (req, res) => {
     if (!imageUrl && !imageBase64) return res.status(400).json({ error: 'Image requise' });
     const img = imageUrl || `data:image/jpeg;base64,${imageBase64}`;
 
-    const prompt = `Tu es un assistant pédagogique. Voici la photo d'un exercice ou d'une épreuve. Lis attentivement l'énoncé, puis résous-le étape par étape en expliquant ton raisonnement clairement, comme pour un élève. Termine TOUJOURS ta réponse par une ligne séparée au format exact : "REPONSE FINALE: <ta réponse finale ici, courte>". Si l'énoncé n'est pas lisible ou ambigu, dis-le au lieu d'inventer.`;
+    const prompt = `Tu es un assistant pédagogique. Voici la photo d'un exercice ou d'une épreuve. Lis attentivement l'énoncé EN ENTIER (il peut contenir plusieurs questions ou parties), puis résous CHAQUE question ou partie, une par une, étape par étape, en expliquant ton raisonnement clairement, comme pour un élève. Ne t'arrête pas avant d'avoir traité la totalité de l'énoncé. Termine TOUJOURS ta réponse par une ligne séparée au format exact : "REPONSE FINALE: <ta réponse finale ici, courte>" (si plusieurs questions, résume toutes les réponses sur cette ligne, séparées par " | "). Si l'énoncé n'est pas lisible ou ambigu, dis-le au lieu d'inventer.`;
 
     // Journalisation ajoutee le 30/11/2026 (Victor a signale "Les deux services d'analyse d'image
     // sont indisponibles" de facon repetee, sans qu'aucun log n'existait jusqu'ici pour comprendre
     // pourquoi - cette route avalait silencieusement toute erreur HTTP ou reseau des deux services).
-    async function askMistral() {
+    // max_tokens releve a 3000 le 02/12/2026 (900 coupait la reponse avant la fin d'un exercice a
+    // plusieurs questions - Victor a signale que Guideon "ne finit pas tout l'epreuve").
+    async function askGroqVision() {
+      if (!API_KEY) { console.error('[homework-help] Groq ignoré : GROQ_API_KEY absente'); return null; }
       try {
-        const r = await fetch('https://api.mistral.ai/v1/chat/completions', {
-          method: 'POST', headers: { 'Authorization': 'Bearer ' + process.env.MISTRAL_API_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'ministral-8b-2512', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: img }] }], max_tokens: 900 })
+        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST', headers: { 'Authorization': 'Bearer ' + API_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'qwen/qwen3.8-27b', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 3000 })
         });
-        if (!r.ok) { console.error('[homework-help] Mistral HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
+        if (!r.ok) { console.error('[homework-help] Groq HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
         const d = await r.json();
         return d.choices?.[0]?.message?.content || null;
-      } catch (e) { console.error('[homework-help] Mistral exception:', e.message); return null; }
+      } catch (e) { console.error('[homework-help] Groq exception:', e.message); return null; }
     }
     async function askGemini() {
       if (!GEMINI_API_KEY) { console.error('[homework-help] Gemini ignoré : GEMINI_API_KEY absente'); return null; }
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 900 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 3000 })
         });
         if (!r.ok) { console.error('[homework-help] Gemini HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
         const d = await r.json();
@@ -4334,7 +4349,7 @@ app.post('/api/homework-help', async (req, res) => {
 
     const imgSizeKo = Math.round((img.length * 0.75) / 1024);
     console.log('[homework-help] Requête reçue, taille image ≈', imgSizeKo, 'Ko');
-    const [a1, a2] = await Promise.all([askMistral(), askGemini()]);
+    const [a1, a2] = await Promise.all([askGroqVision(), askGemini()]);
     if (!a1 && !a2) { console.error('[homework-help] Les deux services ont échoué, voir logs ci-dessus pour la cause exacte.'); return res.status(500).json({ error: "Les deux services d'analyse d'image sont indisponibles pour le moment." }); }
 
     function extractFinal(text) {
