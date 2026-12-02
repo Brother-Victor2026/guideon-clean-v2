@@ -4331,7 +4331,14 @@ app.post('/api/homework-help', async (req, res) => {
         });
         if (!r.ok) { console.error('[homework-help] Groq HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
         const d = await r.json();
-        return d.choices?.[0]?.message?.content || null;
+        // Journalisation ajoutee le 02/12/2026 : Victor signale que la reponse s'arrete parfois avant
+        // la fin de l'exercice meme apres avoir releve max_tokens a 3000. finish_reason==='length'
+        // confirme que c'est bien le plafond de tokens qui coupe la reponse (et pas autre chose) ;
+        // permettra de savoir avec certitude, au prochain signalement, s'il faut relever la limite
+        // encore plus ou si la cause est ailleurs.
+        const content = d.choices?.[0]?.message?.content || null;
+        console.log('[homework-help] Groq finish_reason=', d.choices?.[0]?.finish_reason, '| longueur reponse=', content ? content.length : 0, 'caracteres');
+        return content;
       } catch (e) { console.error('[homework-help] Groq exception:', e.message); return null; }
     }
     async function askGemini() {
@@ -4343,7 +4350,9 @@ app.post('/api/homework-help', async (req, res) => {
         });
         if (!r.ok) { console.error('[homework-help] Gemini HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
         const d = await r.json();
-        return d.choices?.[0]?.message?.content || null;
+        const content = d.choices?.[0]?.message?.content || null;
+        console.log('[homework-help] Gemini finish_reason=', d.choices?.[0]?.finish_reason, '| longueur reponse=', content ? content.length : 0, 'caracteres');
+        return content;
       } catch (e) { console.error('[homework-help] Gemini exception:', e.message); return null; }
     }
 
