@@ -4320,14 +4320,15 @@ app.post('/api/homework-help', async (req, res) => {
     // Journalisation ajoutee le 30/11/2026 (Victor a signale "Les deux services d'analyse d'image
     // sont indisponibles" de facon repetee, sans qu'aucun log n'existait jusqu'ici pour comprendre
     // pourquoi - cette route avalait silencieusement toute erreur HTTP ou reseau des deux services).
-    // max_tokens releve a 3000 le 02/12/2026 (900 coupait la reponse avant la fin d'un exercice a
-    // plusieurs questions - Victor a signale que Guideon "ne finit pas tout l'epreuve").
+    // max_tokens : 900 -> 3000 le 02/12/2026, puis 3000 -> 6000 le 03/12/2026 (confirme par les logs
+    // ajoutes le 02/12 : finish_reason="length" avec une reponse de 7517 caracteres a 3000 tokens -
+    // la reponse etait bien coupee par le plafond, pas par un autre probleme).
     async function askGroqVision() {
       if (!API_KEY) { console.error('[homework-help] Groq ignoré : GROQ_API_KEY absente'); return null; }
       try {
         const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST', headers: { 'Authorization': 'Bearer ' + API_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'qwen/qwen3.8-27b', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 3000 })
+          body: JSON.stringify({ model: 'qwen/qwen3.8-27b', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 6000 })
         });
         if (!r.ok) { console.error('[homework-help] Groq HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
         const d = await r.json();
@@ -4346,7 +4347,7 @@ app.post('/api/homework-help', async (req, res) => {
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 3000 })
+          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 6000 })
         });
         if (!r.ok) { console.error('[homework-help] Gemini HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
         const d = await r.json();
@@ -7072,6 +7073,57 @@ app.post('/api/generate-longdoc', async (req, res) => {
 });
 
 // ===== EXPORT PDF GENERIQUE (document long OU conversation exportee) =====
+// Ajoute le 03/12/2026, demande de Victor : permettre de telecharger en PDF la photo de l'exercice
+// (telle qu'envoyee) ET la reponse de Guideon, dans le meme document, depuis l'Assistant devoirs.
+app.post('/api/export-homework-pdf', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const { imageBase64, answer, secondOpinion, disclaimer } = req.body || {};
+    const answerText = String(answer || '').trim();
+    if (!answerText) return res.status(400).json({ error: 'Réponse requise' });
+
+    const doc = new PDFDocument({ margin: 50 });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename=devoir-guideon.pdf');
+    doc.pipe(res);
+    doc.fontSize(16).fillColor('#1e3a8a').text('Assistant devoirs — Guidéon', { align: 'center' });
+    doc.moveDown(1);
+
+    if (imageBase64) {
+      try {
+        doc.fontSize(11).fillColor('#374151').text('Exercice (photo envoyée) :', { align: 'left' });
+        doc.moveDown(0.4);
+        const imgBuffer = Buffer.from(String(imageBase64).split(',').pop(), 'base64');
+        doc.image(imgBuffer, { fit: [495, 350], align: 'center' });
+        doc.moveDown(1);
+      } catch (e) {
+        console.error('[export-homework-pdf] Image illisible, ignorée :', e.message);
+      }
+    }
+
+    doc.fontSize(12).fillColor('#1e3a8a').text('Réponse de Guidéon :', { align: 'left' });
+    doc.moveDown(0.4);
+    doc.fontSize(10).fillColor('#000').text(answerText, { align: 'left' });
+
+    if (secondOpinion) {
+      doc.moveDown(1);
+      doc.fontSize(11).fillColor('#f59e0b').text('Deuxième avis (différent) :', { align: 'left' });
+      doc.moveDown(0.3);
+      doc.fontSize(10).fillColor('#000').text(String(secondOpinion), { align: 'left' });
+    }
+    if (disclaimer) {
+      doc.moveDown(1);
+      doc.fontSize(9).fillColor('#6b7280').text(String(disclaimer), { align: 'left' });
+    }
+    doc.end();
+  } catch (e) {
+    console.error('ERREUR /api/export-homework-pdf:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.post('/api/export-text-pdf', async (req, res) => {
   try {
     const token = req.headers.authorization?.split(' ')[1];
