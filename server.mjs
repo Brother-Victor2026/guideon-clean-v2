@@ -4241,56 +4241,67 @@ app.post('/api/analyze', async (req, res) => {
       : `Regarde cette image. S'il s'agit d'un document, d'une facture, d'un reçu ou d'un ticket, extrais clairement les informations utiles que tu peux y lire : date, montant total (et devise), émetteur/fournisseur, numéro de facture ou de référence, et les principaux articles ou lignes si présents — sous forme de liste courte, uniquement avec ce que tu peux réellement lire (n'invente aucune valeur manquante ou illisible, indique plutôt "non lisible"). S'il ne s'agit PAS d'un document/facture, décris simplement l'image en détail.`;
 
     console.log('🖼️ Analyse image');
-    
-    // Appeler Groq avec vision si dispo, sinon répondre génériquement
-    const r = await fetch('https://api.mistral.ai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + process.env.MISTRAL_API_KEY,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: 'ministral-8b-2512',
-        messages: [
-          {role: 'user', content: [
-            { type: 'text', text: prompt },
-            { type: 'image_url', image_url: img }
-          ]}
-        ],
-        max_tokens: 800
-      })
-    });
 
-    let d;
-    if (!r.ok) {
-      const errText = await r.text();
-      console.error('Mistral analyse image erreur:', r.status, errText.slice(0, 300));
-      // 11/11/2026 : si Mistral refuse (quota depasse ou autre erreur), on tente Gemini en secours -
-      // gemini-3.8-flash supporte aussi la vision via l'endpoint compatible OpenAI, meme cle deja en
-      // place pour le chat. Demande de Victor : augmenter la marge dispo pour l'analyse de documents.
-      console.error('Tentative de bascule Gemini pour analyse image...');
-      const geminiRes = GEMINI_API_KEY ? await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
-        method: "POST",
-        headers: { "Authorization": `Bearer ${GEMINI_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "gemini-3.8-flash",
-          messages: [{ role: 'user', content: [
-            { type: 'text', text: prompt },
-            { type: 'image_url', image_url: { url: img } }
-          ]}],
-          max_tokens: 800
-        })
-      }).catch(() => null) : null;
-      if (!geminiRes || !geminiRes.ok) {
-        return res.status(500).json({ error: "Erreur du service d'analyse d'image: " + errText.slice(0, 200) });
-      }
-      console.log('✅ Bascule Gemini réussie (analyse image).');
-      d = await geminiRes.json();
-    } else {
-      d = await r.json();
+    // 04/12/2026, bug signale par Victor (capture d'ecran : reponse "Erreur" simple, sans detail) :
+    // cette route utilisait Mistral en service PRIMAIRE, alors que le compte Mistral de Victor est
+    // bloque par un probleme de facturation confirme depuis le 01/12/2026 (402 "subscription
+    // required", voir /api/homework-help) - cette route precise n'avait pas ete migree a l'epoque
+    // car le signalement concernait specifiquement l'outil devoirs. Meme cause ici : Mistral echoue
+    // systematiquement a chaque appel, et si en plus Gemini echoue au meme moment (quota, reseau...),
+    // plus aucun service ne repond -> le client affiche "Erreur" sans aucun detail (d.reply absent).
+    // Corrige en utilisant Groq (deja confirme fonctionnel, meme modele de vision que l'outil devoirs
+    // depuis le 02/12/2026) en service PRIMAIRE, Gemini en secours - et en journalisant chaque echec
+    // HTTP pour diagnostiquer tout futur probleme au lieu de l'avaler silencieusement.
+    async function askGroqVisionAnalyze() {
+      if (!API_KEY) { console.error('[analyze] Groq ignoré : GROQ_API_KEY absente'); return null; }
+      try {
+        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + API_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'qwen/qwen3.8-27b',
+            messages: [{ role: 'user', content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: img } }
+            ]}],
+            max_tokens: 1200
+          })
+        });
+        if (!r.ok) { console.error('[analyze] Groq HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
+        const d = await r.json();
+        return d.choices?.[0]?.message?.content || null;
+      } catch (e) { console.error('[analyze] Groq exception:', e.message); return null; }
+    }
+    async function askGeminiAnalyze() {
+      if (!GEMINI_API_KEY) { console.error('[analyze] Gemini ignoré : GEMINI_API_KEY absente'); return null; }
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'gemini-3.8-flash',
+            messages: [{ role: 'user', content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: img } }
+            ]}],
+            max_tokens: 1200
+          })
+        });
+        if (!r.ok) { console.error('[analyze] Gemini HTTP', r.status, (await r.text()).slice(0, 500)); return null; }
+        const d = await r.json();
+        return d.choices?.[0]?.message?.content || null;
+      } catch (e) { console.error('[analyze] Gemini exception:', e.message); return null; }
     }
 
-    const reply = d.choices?.[0]?.message?.content || 'Image analysée mais pas de réponse détaillée.';
+    let reply = await askGroqVisionAnalyze();
+    if (!reply) {
+      console.error('[analyze] Groq a échoué, tentative Gemini en secours...');
+      reply = await askGeminiAnalyze();
+    }
+    if (!reply) {
+      console.error('[analyze] Les deux services ont échoué, voir logs ci-dessus pour la cause exacte.');
+      return res.status(500).json({ error: "Les deux services d'analyse d'image sont indisponibles pour le moment." });
+    }
 
     res.json({ reply });
   } catch(e) {
