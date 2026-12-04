@@ -986,7 +986,7 @@ app.post('/api/analytics/curation', async (req, res) => {
 
 app.post('/api/chat', async (req, res) => {
   try {
-    const { message, history, token, model, temperature, session_id, userTime, tone, style, lang, length, deepResearch, deepThink } = req.body;
+    const { message, history, token, model, temperature, session_id, userTime, tone, style, lang, length, deepResearch, deepThink, audioUrl } = req.body;
     let clientGone = false;
     res.on('close', () => { if (!res.writableFinished) clientGone = true; });
     res.setHeader('Content-Type', 'text/event-stream');
@@ -1642,7 +1642,10 @@ console.log('🔖 searchSources au moment de l affichage:', JSON.stringify(searc
     const userCheckboxes = ucb || {};
     const cloudOn = userCheckboxes.cloudBackup !== false;
     if (userCheckboxes.cloudBackup !== false) {
-      await fetch(`${DB}/conversations`, { method: 'POST', headers: { ...SB, 'Prefer': 'return=minimal' }, body: JSON.stringify([{ user_id: String(user.id), role: 'user', content: message, session_id, image_url: null }])});
+      // 04/12/2026, demande de Victor : enregistrer un vrai fichier audio pour les messages vocaux
+      // (bulles style WhatsApp, rejouables tel quel) - audioUrl vient du nouvel endpoint
+      // /api/upload-audio, appele par le client juste avant l'envoi du message.
+      await fetch(`${DB}/conversations`, { method: 'POST', headers: { ...SB, 'Prefer': 'return=minimal' }, body: JSON.stringify([{ user_id: String(user.id), role: 'user', content: message, session_id, image_url: null, audio_url: audioUrl || null }])});
     }
         const convRes = !cloudOn ? { ok: true } : await fetch(`${DB}/conversations`, { method: 'POST', headers: { ...SB, 'Prefer': 'return=minimal' }, body: JSON.stringify([{ user_id: String(user.id), role: 'assistant', content: reply, session_id, image_url: savedImageUrl }])});
     if (!convRes.ok) { console.error('ERREUR insertion conversations:', convRes.status, await convRes.text()); }
@@ -2354,7 +2357,7 @@ app.get('/api/history/:sessionId', async (req, res) => {
     const userR = await fetch(`${DB}/users?id=eq.${String(user.id)}`, { headers: SB });
     const userData = await userR.json();
     const userName = Array.isArray(userData) && userData[0] ? userData[0].name : 'Utilisateur';
-    const formatted = Array.isArray(data) ? data.map(m => ({ id: m.id, role: m.role, content: m.content, image_url: m.image_url || null, created_at: m.created_at })) : [];
+    const formatted = Array.isArray(data) ? data.map(m => ({ id: m.id, role: m.role, content: m.content, image_url: m.image_url || null, audio_url: m.audio_url || null, created_at: m.created_at })) : [];
     res.json(formatted);
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
@@ -2706,6 +2709,38 @@ app.post('/api/upload', multer({storage: multer.memoryStorage()}).single('pdf'),
     res.json({success: true, url: publicUrl, fileName: req.file.originalname});
   } catch(e) {
     console.error('Upload error:', e);
+    res.status(500).json({error: e.message});
+  }
+});
+
+// 04/12/2026, demande de Victor : vrai enregistrement audio pour les messages vocaux (bulles style
+// WhatsApp, rejouables tel quel - pas juste une relecture TTS du texte transcrit). Le client enregistre
+// le micro en parallele de la reconnaissance vocale (MediaRecorder) et upload le blob resultant ici
+// juste avant l'envoi du message, pour obtenir une URL stockee avec le message en base (persistante,
+// visible apres rechargement ou depuis un autre appareil - contrairement a une URL de blob locale).
+app.post('/api/upload-audio', multer({storage: multer.memoryStorage(), limits: {fileSize: 10 * 1024 * 1024}}).single('audio'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({error: 'Aucun fichier audio'});
+
+    const bucketName = 'voice-messages';
+    const ext = (req.file.mimetype || '').includes('mp4') ? 'mp4' : ((req.file.mimetype || '').includes('ogg') ? 'ogg' : 'webm');
+    const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+
+    try {
+      await sb.storage.createBucket(bucketName, {public: true});
+    } catch(e) {
+      if (!e.message.includes('already exists')) throw e;
+    }
+
+    const {data, error} = await sb.storage.from(bucketName).upload(fileName, req.file.buffer, {contentType: req.file.mimetype || 'audio/webm'});
+
+    if (error) return res.status(500).json({error: error.message});
+
+    const {data: {publicUrl}} = sb.storage.from(bucketName).getPublicUrl(fileName);
+
+    res.json({success: true, url: publicUrl});
+  } catch(e) {
+    console.error('Upload audio error:', e);
     res.status(500).json({error: e.message});
   }
 });
