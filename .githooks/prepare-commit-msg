@@ -1,0 +1,31 @@
+#!/bin/sh
+# 05/12/2026, bug signale par Victor (3 fois) : le changelog du panneau "Mises a jour" n'affichait
+# jamais les mises a jour recentes, seulement d'anciennes (jusqu'a v1.0.394). Cause racine trouvee :
+# auto-version.js (execute par le hook pre-commit, AVANT que git ne connaisse le message du commit)
+# ecrit toujours "changes": "Auto-update" en dur dans version-history.json, car un hook pre-commit n'a
+# structurellement pas acces au message de commit. Le serveur (/api/version) filtre explicitement les
+# entrees "Auto-update" pour ne garder que celles avec un vrai texte -> aucune version depuis v1.0.395
+# n'a jamais pu apparaitre dans le changelog, quel que soit le plafond cote serveur.
+# Ce hook prepare-commit-msg s'execute APRES pre-commit mais AVANT que le commit ne soit finalise : il
+# recupere le vrai message de commit (ligne de resume) et remplace "Auto-update" par ce texte dans
+# l'entree que pre-commit vient de creer (toujours history.history[0], verifie par numero de version
+# avant modification par securite), puis re-stage le fichier pour que ce changement fasse partie du
+# meme commit.
+set -e
+
+MSG_FILE="$1"
+COMMIT_SOURCE="$2"
+SHA1="$3"
+
+# Ne rien faire pour un amend, un merge, un squash ou un message vide/genere automatiquement par git
+# (on ne veut toucher que les commits normaux avec un vrai message fourni par l'auteur).
+if [ -n "$SHA1" ]; then
+  exit 0
+fi
+case "$COMMIT_SOURCE" in
+  merge|squash|template)
+    exit 0
+    ;;
+esac
+
+node "$(dirname "$0")/../fill-changelog.js" "$MSG_FILE" || true
