@@ -1,12 +1,18 @@
 {
-  "current_version": "1.0.412",
-  "last_update": "05/12/2026 19:54:28",
+  "current_version": "1.0.413",
+  "last_update": "05/12/2026 19:56:52",
   "history": [
+    {
+      "version": "1.0.413",
+      "date": "05/12/2026 19:56:52",
+      "type": "auto",
+      "changes": "Remplace le mecanisme de remplissage du changelog par un hook post-commit + amend (le precedent ne fonctionnait jamais en pratique)"
+    },
     {
       "version": "1.0.412",
       "date": "05/12/2026 19:54:29",
       "type": "auto",
-      "changes": "Auto-update"
+      "changes": "Corrige le hook de changelog lui-meme : le git add fait depuis node ne rentrait pas dans le commit"
     },
     {
       "version": "1.0.411",
