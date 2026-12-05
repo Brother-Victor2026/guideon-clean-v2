@@ -3,7 +3,6 @@
 // une fois que ce message est connu (hook prepare-commit-msg). Voir le commentaire detaille dans
 // .githooks/prepare-commit-msg pour le contexte complet du bug corrige.
 import fs from 'fs';
-import { execSync } from 'child_process';
 
 try {
   const msgFile = process.argv[2];
@@ -28,7 +27,12 @@ try {
   latest.changes = firstLine.trim();
   fs.writeFileSync('./version-history.json', JSON.stringify(history, null, 2) + '\n');
 
-  execSync('git add version-history.json');
+  // 05/12/2026 : le "git add" se faisait auparavant ICI, depuis node (execSync), mais ce changement
+  // n'etait PAS repris dans le commit final (verifie concretement : le commit v1.0.411 contenait quand
+  // meme "Auto-update") - le hook shell .githooks/prepare-commit-msg fait desormais ce "git add" lui-
+  // meme juste apres cet appel node, exactement comme le fait deja le hook pre-commit (qui, lui,
+  // fonctionne de maniere confirmee) - un "git add" lance depuis le process shell du hook est repris
+  // dans le commit, contrairement a un "git add" lance depuis un sous-processus demarre par node.
   console.log(`✅ Changelog v${pkg.version} rempli avec le vrai message de commit`);
 } catch (e) {
   console.log('fill-changelog: ignore (' + e.message + ')');
