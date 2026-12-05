@@ -3690,9 +3690,15 @@ app.get('/api/version', (req, res) => {
   try {
     const history = JSON.parse(fs.readFileSync('version-history.json', 'utf-8'));
     releaseDate = history.history[0]?.date || "N/A";
+    // 05/12/2026, bug signale par Victor : le bouton "Voir plus..." du changelog (ajoute cote client
+    // en v1.0.409) n'a jamais eu aucun effet visible, car ICI, cote serveur, on ne renvoyait QUE les 5
+    // premieres entrees (.slice(0, 5)) avant meme que le client ne recoive les donnees - il n'y avait
+    // donc jamais plus de 5 entrees a deplier, quoi que fasse le client. On renvoie maintenant jusqu'a
+    // 30 entrees recentes : le client continue d'en afficher seulement 5 par defaut et deplie le reste
+    // au clic sur "Voir plus...", comme demande.
     const recent = (history.history || [])
       .filter(h => h && h.changes && h.changes !== 'Auto-update')
-      .slice(0, 5);
+      .slice(0, 30);
     if (recent.length) changelog = recent.map(h => `v${h.version} — ${h.changes}`);
   } catch (e) {}
   res.json({
