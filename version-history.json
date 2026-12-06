@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.414",
-  "last_update": "06/12/2026 01:01:29",
+  "current_version": "1.0.415",
+  "last_update": "06/12/2026 07:35:32",
   "history": [
+    {
+      "version": "1.0.415",
+      "date": "06/12/2026 07:35:32",
+      "type": "auto",
+      "changes": "fix: evite le texte vocal duplique en alternant bouton micro et mode mains libres"
+    },
     {
       "version": "1.0.414",
       "date": "06/12/2026 01:01:29",

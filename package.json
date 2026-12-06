@@ -1,6 +1,6 @@
 {
   "name": "guideon",
-  "version": "1.0.414",
+  "version": "1.0.415",
   "type": "module",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.116.0",
