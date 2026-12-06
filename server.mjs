@@ -13,6 +13,10 @@ import multer from 'multer';
 import PDFDocument from 'pdfkit';
 import pdfParse from 'pdf-parse';
 import vm from 'vm';
+// 06/12/2026 : lecture de fichiers Word (.docx) et PowerPoint (.pptx) demandee par Victor (comparaison
+// avec ChatGPT/Claude qui savent deja lire ces formats, alors que Guideon ne lisait que PDF/CSV).
+import mammoth from 'mammoth';
+import JSZip from 'jszip';
 
 const app = express();
 app.use(compression({ filter: (req, res) => req.path === '/api/chat' ? false : compression.filter(req, res) }));
@@ -4246,6 +4250,108 @@ app.post('/api/analyze-pdf', multer({storage: multer.memoryStorage(), limits: {f
   }
 });
 
+// 06/12/2026 : extrait le texte d'un fichier .pptx (PowerPoint). Un .pptx est une archive ZIP contenant
+// une page XML par diapositive (ppt/slides/slideN.xml) ; le texte visible s'y trouve dans des balises
+// <a:t>...</a:t> (format OOXML standard, le meme que celui que docx/pptx utilisent tous les deux pour
+// le texte brut). Pas de bibliotheque pptx dediee ajoutee (aucune n'est aussi etablie que mammoth pour
+// le docx) : extraction directe, minimale et verifiable plutot qu'une dependance moins sure.
+function gDecodeXmlEntities(s) {
+  return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+}
+async function gExtractPptxText(buffer) {
+  const zip = await JSZip.loadAsync(buffer);
+  const slideFiles = Object.keys(zip.files)
+    .filter(name => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+    .sort((a, b) => {
+      const na = parseInt(a.match(/slide(\d+)\.xml$/)[1], 10);
+      const nb = parseInt(b.match(/slide(\d+)\.xml$/)[1], 10);
+      return na - nb;
+    });
+  if (slideFiles.length === 0) throw new Error('Aucune diapositive trouvee (fichier .pptx invalide ou corrompu)');
+  const slideTexts = [];
+  for (let i = 0; i < slideFiles.length; i++) {
+    const xml = await zip.files[slideFiles[i]].async('string');
+    const runs = [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(m => gDecodeXmlEntities(m[1]));
+    const slideText = runs.join(' ').trim();
+    if (slideText) slideTexts.push(`Diapositive ${i + 1}: ${slideText}`);
+  }
+  return slideTexts.join('\n');
+}
+
+app.post('/api/analyze-office', multer({storage: multer.memoryStorage(), limits: {fileSize: 50*1024*1024}}).single('doc'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({error: 'Aucun fichier'});
+    const name = (req.file.originalname || '').toLowerCase();
+    const isDocx = name.endsWith('.docx');
+    const isPptx = name.endsWith('.pptx');
+    if (!isDocx && !isPptx) return res.status(400).json({error: 'Doit être un fichier .docx ou .pptx'});
+
+    console.log(`[Office] Analyse: ${req.file.originalname} (${req.file.size} bytes)`);
+
+    let docText = '';
+    try {
+      if (isDocx) {
+        const result = await mammoth.extractRawText({ buffer: req.file.buffer });
+        docText = result.value;
+      } else {
+        docText = await gExtractPptxText(req.file.buffer);
+      }
+    } catch(e) {
+      console.error(`[Office] Erreur parsing: ${e.message}`);
+      return res.status(400).json({error: 'Erreur de lecture du fichier: ' + e.message});
+    }
+
+    if (!docText || docText.trim().length === 0) {
+      return res.status(400).json({error: 'Fichier vide ou non lisible'});
+    }
+
+    const textToAnalyze = docText.substring(0, 10000);
+    console.log(`[Office] Texte extrait: ${textToAnalyze.length} chars`);
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+
+    const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: 'openai/gpt-oss-120b',
+        messages: [{
+          role: 'user',
+          content: `Resume ce document ${isDocx ? 'Word' : 'PowerPoint'} de facon claire et structuree, puis termine toujours par 2 ou 3 questions pertinentes pour aider l'utilisateur a avancer dans ce qu'il cherche a faire avec ce document (par exemple: veut-il une reformulation, un extrait precis, un texte pret a copier, ou une explication d'un point particulier). Document:\n${textToAnalyze}`
+        }],
+        max_tokens: 512
+      }),
+      signal: controller.signal
+    });
+
+    clearTimeout(timeout);
+
+    if (!groqRes.ok) {
+      const errData = await groqRes.json();
+      console.error(`[Office] Erreur GROQ: ${groqRes.status}`, errData);
+      return res.status(500).json({error: `Erreur GROQ: ${errData.error?.message || 'Inconnu'}`});
+    }
+
+    const groqData = await groqRes.json();
+    const analysis = groqData.choices?.[0]?.message?.content || 'Analyse non disponible';
+
+    console.log(`[Office] Succès: ${req.file.originalname}`);
+
+    res.json({
+      success: true,
+      fileName: req.file.originalname,
+      analysis: analysis,
+      textLength: docText.length
+    });
+  } catch(e) {
+    console.error('[Office] Erreur:', e.message);
+    res.status(500).json({error: 'Erreur analyse: ' + e.message});
+  }
+});
 
 // Endpoint pour lister les images générées
 app.get('/api/images', async (req, res) => {

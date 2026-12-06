@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.418",
-  "last_update": "06/12/2026 12:30:35",
+  "current_version": "1.0.419",
+  "last_update": "06/12/2026 18:54:41",
   "history": [
+    {
+      "version": "1.0.419",
+      "date": "06/12/2026 18:54:41",
+      "type": "auto",
+      "changes": "feat: lecture de documents Word (.docx) et PowerPoint (.pptx)"
+    },
     {
       "version": "1.0.418",
       "date": "06/12/2026 12:30:35",
