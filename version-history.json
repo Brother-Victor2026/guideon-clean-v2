@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.417",
-  "last_update": "06/12/2026 07:54:26",
+  "current_version": "1.0.418",
+  "last_update": "06/12/2026 12:30:35",
   "history": [
+    {
+      "version": "1.0.418",
+      "date": "06/12/2026 12:30:35",
+      "type": "auto",
+      "changes": "fix: mode mains libres - delai de silence a 5s + plus de badge \"redemarrage\" visible en plein milieu d'une phrase"
+    },
     {
       "version": "1.0.417",
       "date": "06/12/2026 07:54:26",
