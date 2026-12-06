@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.416",
-  "last_update": "06/12/2026 07:47:14",
+  "current_version": "1.0.417",
+  "last_update": "06/12/2026 07:54:26",
   "history": [
+    {
+      "version": "1.0.417",
+      "date": "06/12/2026 07:54:26",
+      "type": "auto",
+      "changes": "fix: augmente le delai de silence avant envoi en mode mains libres (3.5s -> 4s)"
+    },
     {
       "version": "1.0.416",
       "date": "06/12/2026 07:47:14",
