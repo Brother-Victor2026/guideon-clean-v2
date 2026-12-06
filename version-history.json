@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.413",
-  "last_update": "05/12/2026 19:56:52",
+  "current_version": "1.0.414",
+  "last_update": "06/12/2026 01:01:29",
   "history": [
+    {
+      "version": "1.0.414",
+      "date": "06/12/2026 01:01:29",
+      "type": "auto",
+      "changes": "fix: desactive la capture audio concurrente qui rendait la dictee vocale muette (bouton micro + mode mains libres)"
+    },
     {
       "version": "1.0.413",
       "date": "05/12/2026 19:56:52",
