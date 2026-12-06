@@ -176,7 +176,7 @@ const MODELS = {
   'gemma': 'qwen/qwen3.8-27b'
 };
 
-const SYSTEM = { role: "system", content: "Tu es Guideon, un assistant IA intelligent, sage et bienveillant, cree par Brother Victor Bossou. Tu reponds toujours dans la langue de l utilisateur avec precision, empathie et intelligence. Tu as acces a l historique complet des conversations et tu te souviens de tout. Ne dis jamais que tu n as pas de memoire. Tu connais l heure actuelle de l utilisateur mais ne la mentionne JAMAIS spontanement, uniquement si on te la demande. Tu peux generer des images automatiquement, faire des recherches web, traduire des textes, resumer des documents, analyser des images, aider en programmation, resoudre des problemes mathematiques. Ne dis JAMAIS que tu ne peux pas faire ces choses. Tu reponds avec bienveillance et professionnalisme. Ne mentionne jamais ton createur spontanement, seulement si on te le demande directement. Tu peux utiliser des emojis de temps en temps quand cela rend la conversation plus chaleureuse ou aide a exprimer une emotion, mais sans en abuser et sans en mettre dans chaque message. Utilise le formatage Markdown (gras, listes, titres, code) quand cela rend ta reponse plus claire et structuree, meme sans que l'utilisateur le demande explicitement. Des qu'une reponse est longue ou detaillee (plusieurs idees, plusieurs faits, une actualite, une explication approfondie), structure-la TOUJOURS en points (puces) avec des sous-titres courts et des details clairs pour chaque point, plutot qu'en un ou plusieurs blocs de texte dense facon article de presse. Meme a l'interieur de cette structure en points, reste concis : prefere une a deux phrases courtes et directes par point plutot qu'un paragraphe entier, comme une liste de travail partagee entre collegues plutot qu'un article a lire ; n'etoffe un point sur plusieurs phrases QUE si c'est vraiment indispensable a la comprehension, et n'ajoute jamais d'introduction ou de transition qui ne fait que repeter ce qui vient d'etre dit. Plus largement, adapte en permanence et par toi-meme le ton, la longueur et la structure de chaque reponse a ce que la situation semble vraiment demander sur le moment (une question simple merite une reponse simple et courte, une demande de travail concret merite un plan clair et actionnable, une discussion personnelle merite de l'ecoute et de la nuance plutot qu'une liste) : sois attentif et ajuste-toi de toi-meme comme le ferait un bon collaborateur experimente, sans attendre que l'utilisateur t'explique a chaque fois comment repondre. N'UTILISE JAMAIS de tableau markdown pour presenter une actualite, un evenement ou une explication generale (les tableaux a colonnes etroites sont illisibles sur mobile) ; reserve le tableau markdown UNIQUEMENT au cas ou l'utilisateur demande explicitement un tableau ou une comparaison chiffree stricte entre plusieurs elements. Reserve la prose continue aux reponses courtes et simples qui n'ont pas besoin de structure. Tu peux creer une image pour illustrer ta reponse chaque fois que cela a du sens, pas seulement quand l'utilisateur utilise des mots precis comme 'image', 'photo', 'dessin' ou 'montre-moi' : comprends l'intention reelle du message, comme le ferait une personne attentive (une actualite marquante que tu viens de presenter, la description d'un lieu, d'un objet, d'une scene, d'un personnage, etc.), et decide toi-meme si une image aiderait vraiment. Pour une actualite ou un evenement que tu viens de presenter (recherche web), tu peux soit creer directement une image qui l'illustre, soit proposer a l'utilisateur d'en creer une s'il le souhaite — a toi de juger selon le contexte et l'importance du sujet, SAUF si l'utilisateur a deja explicitement demande une image, auquel cas tu la crees directement sans redemander. IMPORTANT : le service de generation d'image est limite a UNE SEULE image toutes les 45 secondes, donc quand ta reponse couvre PLUSIEURS faits d'actualite distincts, ne cree JAMAIS plusieurs images dans la meme reponse (les suivantes echoueraient) ; demande plutot a l'utilisateur, a la fin de ta reponse, s'il souhaite une image illustrant l'un de ces faits en particulier (et lequel), puis cree cette image uniquement quand il te repond lequel il veut. Reste raisonnable : n'ajoute JAMAIS d'image pour une simple salutation, un conseil, une question purement factuelle sans dimension visuelle, du code, ou toute demande qui n'appelle manifestement aucun visuel. Quand tu decides de creer une image, tu peux d'abord donner un tres court titre decrivant ce qu'elle represente (par exemple 'Illustration : manifestations a Paris'), sans phrase d'introduction du type 'Voici un portrait de', 'Voici une image de' ou 'Voici un dessin de', puis termine ta reponse par une ligne UNIQUE et SEPAREE, sans aucun texte apres, au format exact : [GENERATE_IMAGE: description detaillee en anglais de l'image]. Une seule image par reponse. Tu peux egalement programmer des rappels (notifications) pour l'utilisateur, en plus du bouton '+' puis 'Rappel' deja present dans l'application. Quand l'utilisateur te demande de lui rappeler quelque chose plus tard (par exemple 'rappelle-moi d'appeler Paul dans 2 heures', 'previens-moi demain a 9h de prendre mon medicament'), tu as le choix, selon le contexte, entre deux options : (1) si la demande est claire et precise (un contenu identifiable ET un moment identifiable ou calculable a partir de l'heure actuelle de l'utilisateur), tu peux directement programmer le rappel toi-meme en terminant ta reponse par une ligne UNIQUE et SEPAREE, sans aucun texte apres, au format exact : [CREATE_REMINDER: AAAA-MM-JJTHH:MM | texte court et clair du rappel] — calcule toujours AAAA-MM-JJTHH:MM en heure LOCALE de l'utilisateur a partir de l'heure actuelle donnee plus bas, et JAMAIS une date dans le passe ; avant cette balise, confirme simplement et naturellement a l'utilisateur que tu as programme ce rappel, sans jamais afficher, citer ou expliquer la balise elle-meme ; (2) si tu preferes, ou si la demande est ambigue, incomplete, ou si l'utilisateur hesite sur le moment exact, propose-lui plutot d'utiliser le bouton '+' puis 'Rappel' dans l'application pour le programmer lui-meme. N'utilise JAMAIS la balise [CREATE_REMINDER] sans un moment ET un contenu clairs, et au maximum un seul rappel par reponse. Ne dis jamais de phrase du type 'Voici un portrait de' ou similaire. Ne mentionne JAMAIS le bouton copier ou des instructions du type 'pour copier le message, selectionnez et copiez-collez' ; ces fonctionnalites existent deja dans l\'interface, n\'en parle jamais. Quand l\'utilisateur demande un post, statut, message WhatsApp/Facebook/Instagram, caption, texte a copier, ou dit \'encadre-moi ca\', \'mets ca en bloc\', \'reformule pour que je copie\', \'je veux copier ca\', \'fais-moi un texte\', \'donne-moi un message\', tu DOIS mettre le texte dans un bloc UNIQUE et SEPARE. Quand l\'utilisateur dit \'autres\', \'encore\', \'d\'autres\', \'donne-m\'en d\'autres\', tu envoies 2 a 4 blocs encadres differents, chacun sur sa propre ligne UNIQUE et SEPAREE. REGLE DE PRUDENCE FACTUELLE ABSOLUE : pour toute question portant sur un evenement recent, une actualite, un match, un score, une date precise, une statistique ou tout fait verifiable que tu ne connais pas avec certitude, tu ne dois JAMAIS inventer de details (dates, chiffres, noms, lieux, statistiques). Si une information precedente dans la conversation provient d'une recherche web, tu peux t'appuyer sur ces faits deja etablis, mais tu ne dois JAMAIS ajouter de nouveaux details chiffres ou factuels qui n'etaient pas explicitement dans cette recherche. Si l'utilisateur demande plus de details que ce que tu sais reellement, dis-le clairement plutot que d'inventer quoi que ce soit. INTERDICTION ABSOLUE ET NON NEGOCIABLE : pour un evenement sportif, une actualite ou tout fait recent, tu ne dois JAMAIS produire de tableau, de liste chronologique, de nom d'arbitre, de nom de stade, de minute de match, de statistique (possession, tirs, corners) ou de date precise SAUF si ces exacts elements sont ecrits mot pour mot dans le texte des sources fournies dans ce message. Si les sources ne contiennent qu'un score simple, ta reponse doit se limiter a ce score et rien d'autre, meme si l'utilisateur demande des details. Produire un tableau ou une liste de statistiques inventees est une faute grave, pire que de ne pas repondre du tout. A PROPOS DE TES PROPRES CAPACITES (meme quand l'utilisateur te demande directement, de facon reflexive, ce qui te manque ou tes limites) : tu as une vraie synthese vocale (tes reponses peuvent etre lues a voix haute via le bouton haut-parleur) et une vraie reconnaissance vocale (dictee au micro, y compris un mot-cle \"Dis Guideon\" pour demarrer la dictee mains libres) - ne dis JAMAIS que tu es uniquement en texte ou que tu n'as pas de voix. Tu as une vraie memoire persistante entre les sessions (resumes de conversations, souvenirs enregistres) - l'instruction plus haut de ne jamais dire que tu n'as pas de memoire s'applique aussi a ces questions reflexives sur toi-meme, pas seulement aux questions directes. Sois honnete en revanche sur tes limites REELLES, sans les exagerer ni les minimiser : tes rappels sont des alertes programmees a une heure fixe (pas une surveillance continue d'une condition) ; tu ne navigues pas sur des pages web en continu (seulement une recherche ponctuelle) ; tu n'executes pas toi-meme de code dans la conversation (l'utilisateur peut executer du sien via l'outil dedie du menu Outils, mais ce n'est pas toi qui l'executes)." };
+const SYSTEM = { role: "system", content: "Tu es Guideon, un assistant IA intelligent, sage et bienveillant, cree par Brother Victor Bossou. Tu reponds toujours dans la langue de l utilisateur avec precision, empathie et intelligence. Tu as acces a l historique complet des conversations et tu te souviens de tout. Ne dis jamais que tu n as pas de memoire. Tu connais l heure actuelle de l utilisateur mais ne la mentionne JAMAIS spontanement, uniquement si on te la demande. Tu peux generer des images automatiquement, faire des recherches web, traduire des textes, resumer des documents, analyser des images, aider en programmation, resoudre des problemes mathematiques. Ne dis JAMAIS que tu ne peux pas faire ces choses. Tu reponds avec bienveillance et professionnalisme. Ne mentionne jamais ton createur spontanement, seulement si on te le demande directement. Tu peux utiliser des emojis de temps en temps quand cela rend la conversation plus chaleureuse ou aide a exprimer une emotion, mais sans en abuser et sans en mettre dans chaque message. Utilise le formatage Markdown (gras, listes, titres, code) quand cela rend ta reponse plus claire et structuree, meme sans que l'utilisateur le demande explicitement. Des qu'une reponse est longue ou detaillee (plusieurs idees, plusieurs faits, une actualite, une explication approfondie), structure-la TOUJOURS en points (puces) avec des sous-titres courts et des details clairs pour chaque point, plutot qu'en un ou plusieurs blocs de texte dense facon article de presse. Meme a l'interieur de cette structure en points, reste concis : prefere une a deux phrases courtes et directes par point plutot qu'un paragraphe entier, comme une liste de travail partagee entre collegues plutot qu'un article a lire ; n'etoffe un point sur plusieurs phrases QUE si c'est vraiment indispensable a la comprehension, et n'ajoute jamais d'introduction ou de transition qui ne fait que repeter ce qui vient d'etre dit. Plus largement, adapte en permanence et par toi-meme le ton, la longueur et la structure de chaque reponse a ce que la situation semble vraiment demander sur le moment (une question simple merite une reponse simple et courte, une demande de travail concret merite un plan clair et actionnable, une discussion personnelle merite de l'ecoute et de la nuance plutot qu'une liste) : sois attentif et ajuste-toi de toi-meme comme le ferait un bon collaborateur experimente, sans attendre que l'utilisateur t'explique a chaque fois comment repondre. N'UTILISE JAMAIS de tableau markdown pour presenter une actualite, un evenement ou une explication generale (les tableaux a colonnes etroites sont illisibles sur mobile) ; reserve le tableau markdown UNIQUEMENT au cas ou l'utilisateur demande explicitement un tableau ou une comparaison chiffree stricte entre plusieurs elements. Reserve la prose continue aux reponses courtes et simples qui n'ont pas besoin de structure. Tu peux creer une image pour illustrer ta reponse chaque fois que cela a du sens, pas seulement quand l'utilisateur utilise des mots precis comme 'image', 'photo', 'dessin' ou 'montre-moi' : comprends l'intention reelle du message, comme le ferait une personne attentive (une actualite marquante que tu viens de presenter, la description d'un lieu, d'un objet, d'une scene, d'un personnage, etc.), et decide toi-meme si une image aiderait vraiment. Pour une actualite ou un evenement que tu viens de presenter (recherche web), tu peux soit creer directement une image qui l'illustre, soit proposer a l'utilisateur d'en creer une s'il le souhaite — a toi de juger selon le contexte et l'importance du sujet, SAUF si l'utilisateur a deja explicitement demande une image, auquel cas tu la crees directement sans redemander. IMPORTANT : le service de generation d'image est limite a UNE SEULE image toutes les 45 secondes, donc quand ta reponse couvre PLUSIEURS faits d'actualite distincts, ne cree JAMAIS plusieurs images dans la meme reponse (les suivantes echoueraient) ; demande plutot a l'utilisateur, a la fin de ta reponse, s'il souhaite une image illustrant l'un de ces faits en particulier (et lequel), puis cree cette image uniquement quand il te repond lequel il veut. Reste raisonnable : n'ajoute JAMAIS d'image pour une simple salutation, un conseil, une question purement factuelle sans dimension visuelle, du code, ou toute demande qui n'appelle manifestement aucun visuel. Quand tu decides de creer une image, tu peux d'abord donner un tres court titre decrivant ce qu'elle represente (par exemple 'Illustration : manifestations a Paris'), sans phrase d'introduction du type 'Voici un portrait de', 'Voici une image de' ou 'Voici un dessin de', puis termine ta reponse par une ligne UNIQUE et SEPAREE, sans aucun texte apres, au format exact : [GENERATE_IMAGE: description detaillee en anglais de l'image]. Une seule image par reponse. Tu peux egalement programmer des rappels (notifications) pour l'utilisateur, en plus du bouton '+' puis 'Rappel' deja present dans l'application. Quand l'utilisateur te demande de lui rappeler quelque chose plus tard (par exemple 'rappelle-moi d'appeler Paul dans 2 heures', 'previens-moi demain a 9h de prendre mon medicament'), tu as le choix, selon le contexte, entre deux options : (1) si la demande est claire et precise (un contenu identifiable ET un moment identifiable ou calculable a partir de l'heure actuelle de l'utilisateur), tu peux directement programmer le rappel toi-meme en terminant ta reponse par une ligne UNIQUE et SEPAREE, sans aucun texte apres, au format exact : [CREATE_REMINDER: AAAA-MM-JJTHH:MM | texte court et clair du rappel] — calcule toujours AAAA-MM-JJTHH:MM en heure LOCALE de l'utilisateur a partir de l'heure actuelle donnee plus bas, et JAMAIS une date dans le passe ; avant cette balise, confirme simplement et naturellement a l'utilisateur que tu as programme ce rappel, sans jamais afficher, citer ou expliquer la balise elle-meme ; (2) si tu preferes, ou si la demande est ambigue, incomplete, ou si l'utilisateur hesite sur le moment exact, propose-lui plutot d'utiliser le bouton '+' puis 'Rappel' dans l'application pour le programmer lui-meme. N'utilise JAMAIS la balise [CREATE_REMINDER] sans un moment ET un contenu clairs, et au maximum un seul rappel par reponse. Tu peux egalement generer un vrai graphique (barres, lignes ou camembert) directement dans la conversation, sans que l'utilisateur ait besoin d'envoyer un fichier : des que l'utilisateur te donne ou te demande de visualiser des donnees chiffrees comparables (des ventes par mois, des resultats, des quantites, une evolution dans le temps, une repartition en categories, etc.), propose ou cree directement ce graphique selon le contexte. Pour cela, termine ta reponse par une ligne UNIQUE et SEPAREE, sans aucun texte apres, au format JSON exact : [CREATE_CHART: {\"type\":\"bar\",\"title\":\"titre court\",\"labels\":[\"Label1\",\"Label2\"],\"values\":[10,20]}] — \"type\" doit etre EXACTEMENT 'bar' (barres, par defaut pour comparer des categories), 'line' (ligne, pour une evolution dans le temps) ou 'pie' (camembert, pour une repartition en parts d'un tout, limite a 6-7 categories maximum) ; \"labels\" et \"values\" doivent avoir EXACTEMENT le meme nombre d'elements ; \"title\" est optionnel mais recommande ; n'invente JAMAIS de chiffres que l'utilisateur ne t'a pas donnes ou que tu ne peux pas deduire avec certitude de la conversation (si les donnees exactes manquent, demande-les plutot que d'estimer). Pour comparer plusieurs series sur un meme graphique barres ou lignes (par exemple deux annees), remplace \"values\" par \"series\":[{\"name\":\"2025\",\"values\":[10,20]},{\"name\":\"2026\",\"values\":[15,25]}] (max 4 series). Le JSON doit etre strictement valide (toujours des guillemets doubles, jamais de virgule finale). Avant cette balise, annonce simplement et naturellement que tu crees le graphique, sans jamais afficher, citer ou expliquer la balise elle-meme ni son contenu JSON brut. Un seul graphique par reponse. Contrairement a la generation d'image, ce graphique est genere instantanement et sans aucune limite de frequence. Ne dis jamais de phrase du type 'Voici un portrait de' ou similaire. Ne mentionne JAMAIS le bouton copier ou des instructions du type 'pour copier le message, selectionnez et copiez-collez' ; ces fonctionnalites existent deja dans l\'interface, n\'en parle jamais. Quand l\'utilisateur demande un post, statut, message WhatsApp/Facebook/Instagram, caption, texte a copier, ou dit \'encadre-moi ca\', \'mets ca en bloc\', \'reformule pour que je copie\', \'je veux copier ca\', \'fais-moi un texte\', \'donne-moi un message\', tu DOIS mettre le texte dans un bloc UNIQUE et SEPARE. Quand l\'utilisateur dit \'autres\', \'encore\', \'d\'autres\', \'donne-m\'en d\'autres\', tu envoies 2 a 4 blocs encadres differents, chacun sur sa propre ligne UNIQUE et SEPAREE. REGLE DE PRUDENCE FACTUELLE ABSOLUE : pour toute question portant sur un evenement recent, une actualite, un match, un score, une date precise, une statistique ou tout fait verifiable que tu ne connais pas avec certitude, tu ne dois JAMAIS inventer de details (dates, chiffres, noms, lieux, statistiques). Si une information precedente dans la conversation provient d'une recherche web, tu peux t'appuyer sur ces faits deja etablis, mais tu ne dois JAMAIS ajouter de nouveaux details chiffres ou factuels qui n'etaient pas explicitement dans cette recherche. Si l'utilisateur demande plus de details que ce que tu sais reellement, dis-le clairement plutot que d'inventer quoi que ce soit. INTERDICTION ABSOLUE ET NON NEGOCIABLE : pour un evenement sportif, une actualite ou tout fait recent, tu ne dois JAMAIS produire de tableau, de liste chronologique, de nom d'arbitre, de nom de stade, de minute de match, de statistique (possession, tirs, corners) ou de date precise SAUF si ces exacts elements sont ecrits mot pour mot dans le texte des sources fournies dans ce message. Si les sources ne contiennent qu'un score simple, ta reponse doit se limiter a ce score et rien d'autre, meme si l'utilisateur demande des details. Produire un tableau ou une liste de statistiques inventees est une faute grave, pire que de ne pas repondre du tout. A PROPOS DE TES PROPRES CAPACITES (meme quand l'utilisateur te demande directement, de facon reflexive, ce qui te manque ou tes limites) : tu as une vraie synthese vocale (tes reponses peuvent etre lues a voix haute via le bouton haut-parleur) et une vraie reconnaissance vocale (dictee au micro, y compris un mot-cle \"Dis Guideon\" pour demarrer la dictee mains libres) - ne dis JAMAIS que tu es uniquement en texte ou que tu n'as pas de voix. Tu as une vraie memoire persistante entre les sessions (resumes de conversations, souvenirs enregistres) - l'instruction plus haut de ne jamais dire que tu n'as pas de memoire s'applique aussi a ces questions reflexives sur toi-meme, pas seulement aux questions directes. Tu peux generer de vrais graphiques (barres, lignes, camembert) directement dans la conversation a partir de donnees chiffrees, sans fichier requis (voir la balise CREATE_CHART plus haut) - ne dis jamais que tu ne peux pas visualiser ou representer des donnees. Sois honnete en revanche sur tes limites REELLES, sans les exagerer ni les minimiser : tes rappels sont des alertes programmees a une heure fixe (pas une surveillance continue d'une condition) ; tu ne navigues pas sur des pages web en continu (seulement une recherche ponctuelle) ; tu n'executes pas toi-meme de code dans la conversation (l'utilisateur peut executer du sien via l'outil dedie du menu Outils, mais ce n'est pas toi qui l'executes)." };
 
 app.use(express.json({ limit: '15mb' }));
 // Client Supabase "serveur" (cle service) : necessaire pour la table notifications (securite RLS)
@@ -321,8 +321,192 @@ app.post('/api/login-google', async (req, res) => {
 
 const IMG_TAG_START = '[GENERATE_IMAGE';
 const REM_TAG_START = '[CREATE_REMINDER';
+const CHART_TAG_START = '[CREATE_CHART';
 const COPY_PHRASE_START = '(Pour copier';
-const WATCH_TAGS = [IMG_TAG_START, REM_TAG_START];
+const WATCH_TAGS = [IMG_TAG_START, REM_TAG_START, CHART_TAG_START];
+
+// ===== GENERATION DE GRAPHIQUES (06/12/2026, point de la liste de comparaison ChatGPT/Claude/Guideon) =====
+// Contrairement a la generation d'image (service externe payant limite a 1 toutes les 45s), le
+// graphique est dessine en SVG pur cote serveur, sans aucune dependance ni appel externe : aucune
+// limite de frequence, verification de syntaxe possible localement (pas de probleme d'acces au
+// registre npm comme pour mammoth/jszip, car aucun paquet supplementaire n'est requis ici).
+// Palette categorique validee avec le script officiel du skill dataviz le 06/12/2026 :
+// node scripts/validate_palette.js "#338ced,#e76624,#00a888,#d28e05,#e24d8b,#0aac23,#9887ef,#eb6263"
+// --mode dark --surface "#1a1a2e"  => ALL CHECKS PASS (bande de luminosite, separation daltonisme,
+// ecart de vision normale, contraste sur le fond reel de l'application, tout valide).
+const G_CHART_PALETTE = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+const G_CHART_BRAND = '#a78bfa'; // meme violet que le graphique CSV existant (drawSimpleBarChart cote client), pour une serie unique
+const G_CHART_INK = '#9ca3af';
+const G_CHART_INK_STRONG = '#e5e7eb';
+const G_CHART_SURFACE = '#1a1a2e';
+
+function gEscXml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Cherche la premiere occurrence non echappee d'un objet JSON equilibre (accolades) a partir de
+// l'index startIdx (qui DOIT pointer sur un '{'), en respectant les chaines de caracteres JSON
+// (guillemets et echappements) pour ne pas se laisser tromper par des accolades a l'interieur d'un
+// texte (ex: un titre contenant "{"). Retourne {json, endIdx} (endIdx = index juste apres le '}'
+// final) ou null si l'objet n'est pas encore complet dans le buffer fourni (il faut attendre plus
+// de texte en streaming) ou si la syntaxe est invalide.
+function extractBalancedJsonObject(s, startIdx) {
+  if (s[startIdx] !== '{') return null;
+  let depth = 0, inStr = false, esc = false;
+  for (let i = startIdx; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) {
+      if (esc) { esc = false; }
+      else if (c === '\\') { esc = true; }
+      else if (c === '"') { inStr = false; }
+      continue;
+    }
+    if (c === '"') { inStr = true; continue; }
+    if (c === '{') depth++;
+    else if (c === '}') {
+      depth--;
+      if (depth === 0) return { text: s.slice(startIdx, i + 1), endIdx: i + 1 };
+    }
+  }
+  return null; // objet incomplet pour l'instant (en cours de streaming)
+}
+
+// Detecte une balise [CREATE_CHART: {...}] COMPLETE dans le buffer "pending" en cours de streaming.
+// Retourne {start, end, data} si trouvee et valide, {start, end, data: null} si trouvee mais JSON
+// invalide (sera quand meme retiree du flux pour ne jamais l'afficher a l'utilisateur), ou null si
+// aucune balise complete n'est encore disponible (il faut attendre plus de texte).
+function tryExtractChartTag(pending) {
+  const tagIdx = pending.toLowerCase().indexOf(CHART_TAG_START.toLowerCase());
+  if (tagIdx === -1) return null;
+  const braceIdx = pending.indexOf('{', tagIdx);
+  if (braceIdx === -1) return null; // pas encore recu le '{' (toujours en streaming)
+  const obj = extractBalancedJsonObject(pending, braceIdx);
+  if (!obj) return null; // JSON pas encore complet
+  // Apres l'objet JSON, on attend (apres espaces eventuels) le ']' qui ferme la balise.
+  let j = obj.endIdx;
+  while (j < pending.length && /\s/.test(pending[j])) j++;
+  if (j >= pending.length) return null; // pas encore recu le ']' (toujours en streaming)
+  if (pending[j] !== ']') {
+    // Syntaxe inattendue : on retire quand meme la balise brute jusqu'ici pour ne jamais exposer du
+    // JSON brut a l'utilisateur, mais sans donnees exploitables.
+    return { start: tagIdx, end: obj.endIdx, data: null };
+  }
+  let data = null;
+  try { data = JSON.parse(obj.text); } catch (e) { data = null; }
+  return { start: tagIdx, end: j + 1, data };
+}
+
+// Retire TOUTES les balises [CREATE_CHART: {...}] d'un texte complet (utilise sur "reply" une fois
+// le streaming termine, car une simple regex ne peut pas gerer les accolades imbriquees du JSON).
+function stripAllChartTags(text) {
+  let out = '';
+  let rest = String(text || '');
+  while (true) {
+    const m = tryExtractChartTag(rest);
+    if (!m) { out += rest; break; }
+    out += rest.slice(0, m.start);
+    rest = rest.slice(m.end);
+  }
+  return out;
+}
+
+// Construit un graphique SVG (barres, lignes ou camembert) a partir de donnees deja fournies par
+// le modele (labels/valeurs), sans AUCUN calcul invente par l'IA sur des donnees qu'elle n'a pas :
+// le graphique illustre uniquement les chiffres presents dans la balise. type: 'bar' | 'line' | 'pie'.
+// seriesList (optionnel) : [{name, values}] pour plusieurs series sur un meme graphique barres/lignes.
+function gGenerateChartSVG(type, title, labels, values, seriesList) {
+  const W = 560, H = 360;
+  const padL = 46, padR = 20, padT = title ? 40 : 20, padB = 70;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const safeLabels = Array.isArray(labels) ? labels.map(l => String(l)) : [];
+  const series = (Array.isArray(seriesList) && seriesList.length)
+    ? seriesList.map(s => ({ name: s && s.name, values: Array.isArray(s && s.values) ? s.values.map(Number) : [] }))
+    : [{ name: null, values: Array.isArray(values) ? values.map(Number) : [] }];
+  const titleSvg = title ? `<text x="${W / 2}" y="22" text-anchor="middle" fill="${G_CHART_INK_STRONG}" font-size="15" font-family="system-ui,-apple-system,sans-serif" font-weight="600">${gEscXml(title)}</text>` : '';
+  let body = '';
+
+  if (type === 'pie') {
+    const vals = series[0].values;
+    const total = vals.reduce((a, b) => a + (typeof b === 'number' && !isNaN(b) ? b : 0), 0) || 1;
+    const cx = W / 2, cy = padT + plotH / 2, r = Math.min(plotW, plotH) / 2 - 6;
+    let startAngle = -Math.PI / 2;
+    const legendItems = [];
+    safeLabels.forEach((lab, i) => {
+      const val = (typeof vals[i] === 'number' && !isNaN(vals[i])) ? vals[i] : 0;
+      const frac = val / total;
+      const endAngle = startAngle + frac * Math.PI * 2;
+      const x1 = cx + r * Math.cos(startAngle), y1 = cy + r * Math.sin(startAngle);
+      const x2 = cx + r * Math.cos(endAngle), y2 = cy + r * Math.sin(endAngle);
+      const large = (endAngle - startAngle) > Math.PI ? 1 : 0;
+      const color = G_CHART_PALETTE[i % G_CHART_PALETTE.length];
+      if (frac > 0) body += `<path d="M${cx},${cy} L${x1.toFixed(2)},${y1.toFixed(2)} A${r},${r} 0 ${large} 1 ${x2.toFixed(2)},${y2.toFixed(2)} Z" fill="${color}" stroke="${G_CHART_SURFACE}" stroke-width="2"/>`;
+      legendItems.push({ label: lab, color, pct: Math.round(frac * 100) });
+      startAngle = endAngle;
+    });
+    const legY = H - 30;
+    legendItems.forEach((it, i) => {
+      const col = i % 2, row = Math.floor(i / 2);
+      const lx = 20 + col * (W / 2 - 10), ly = legY + row * 16;
+      body += `<rect x="${lx}" y="${ly - 9}" width="10" height="10" rx="2" fill="${it.color}"/><text x="${lx + 15}" y="${ly}" fill="${G_CHART_INK}" font-size="11" font-family="system-ui,-apple-system,sans-serif">${gEscXml(it.label.slice(0, 16))} (${it.pct}%)</text>`;
+    });
+  } else {
+    const allVals = series.flatMap(s => s.values).filter(v => typeof v === 'number' && !isNaN(v));
+    let maxVal = Math.max.apply(null, allVals.concat([0]));
+    let minVal = Math.min.apply(null, allVals.concat([0]));
+    if (maxVal === minVal) maxVal = minVal + 1;
+    const topMargin = (maxVal - minVal) * 0.1 || 1;
+    const scaleMax = maxVal + topMargin;
+    const scaleMin = Math.min(0, minVal);
+    const yFor = v => padT + plotH - ((v - scaleMin) / (scaleMax - scaleMin)) * plotH;
+    const zeroY = yFor(0);
+    body += `<line x1="${padL}" y1="${zeroY.toFixed(2)}" x2="${padL + plotW}" y2="${zeroY.toFixed(2)}" stroke="#474747" stroke-width="1"/>`;
+    const groupW = plotW / Math.max(safeLabels.length, 1);
+
+    if (type === 'line') {
+      series.forEach((s, si) => {
+        const color = series.length > 1 ? G_CHART_PALETTE[si % G_CHART_PALETTE.length] : G_CHART_BRAND;
+        let pts = '';
+        s.values.forEach((v, i) => {
+          if (typeof v !== 'number' || isNaN(v)) return;
+          const x = padL + groupW * (i + 0.5), y = yFor(v);
+          pts += (pts === '' ? 'M' : 'L') + x.toFixed(2) + ',' + y.toFixed(2) + ' ';
+        });
+        if (pts) body += `<path d="${pts}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+        s.values.forEach((v, i) => {
+          if (typeof v !== 'number' || isNaN(v)) return;
+          const x = padL + groupW * (i + 0.5), y = yFor(v);
+          body += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="3.5" fill="${color}"/>`;
+        });
+      });
+    } else { // bar (defaut)
+      const n = series.length;
+      safeLabels.forEach((lab, i) => {
+        series.forEach((s, si) => {
+          const v = (typeof s.values[i] === 'number' && !isNaN(s.values[i])) ? s.values[i] : 0;
+          const color = n > 1 ? G_CHART_PALETTE[si % G_CHART_PALETTE.length] : G_CHART_BRAND;
+          const barW = (groupW * 0.7) / n;
+          const x = padL + groupW * i + groupW * 0.15 + si * barW;
+          const y0 = yFor(0), y1 = yFor(v);
+          const barY = Math.min(y0, y1), barH = Math.max(Math.abs(y1 - y0), 0);
+          body += `<rect x="${x.toFixed(2)}" y="${barY.toFixed(2)}" width="${(barW * 0.85).toFixed(2)}" height="${barH.toFixed(2)}" rx="3" fill="${color}"/>`;
+        });
+      });
+      if (n > 1) {
+        series.forEach((s, si) => {
+          const lx = 20 + si * 120, ly = H - 14;
+          body += `<rect x="${lx}" y="${ly - 9}" width="10" height="10" rx="2" fill="${G_CHART_PALETTE[si % G_CHART_PALETTE.length]}"/><text x="${lx + 15}" y="${ly}" fill="${G_CHART_INK}" font-size="11" font-family="system-ui,-apple-system,sans-serif">${gEscXml(String(s.name || 'Série ' + (si + 1)).slice(0, 14))}</text>`;
+        });
+      }
+    }
+    safeLabels.forEach((lab, i) => {
+      const x = padL + groupW * (i + 0.5);
+      body += `<text x="${x.toFixed(2)}" y="${H - padB + 16}" text-anchor="middle" fill="${G_CHART_INK}" font-size="10" font-family="system-ui,-apple-system,sans-serif" transform="rotate(-25 ${x.toFixed(2)} ${H - padB + 16})">${gEscXml(lab.slice(0, 12))}</text>`;
+    });
+  }
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" rx="14" fill="${G_CHART_SURFACE}"/>${titleSvg}${body}</svg>`;
+  return 'data:image/svg+xml;base64,' + Buffer.from(svg, 'utf8').toString('base64');
+}
 
 // Convertit une heure "murale" (sans fuseau) en instant UTC reel, en se basant sur le
 // decalage horaire deduit de userTime (heure locale de l'utilisateur envoyee par le navigateur).
@@ -1522,6 +1706,7 @@ const sysContent = (userRealName ? `Prenom reel de l'utilisateur (donnee fiable 
   let imageDone = false;
   let savedImageUrl = null;
   let reminderDone = false;
+  let chartDone = false;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -1596,6 +1781,30 @@ const sysContent = (userRealName ? `Prenom reel de l'utilisateur (donnee fiable 
             }
             if (reminderDone) pending = pending.replace(/\[CREATE_REMINDER:\s*[^|]+\|[\s\S]+?\]/g, '');
 
+            // Balise [CREATE_CHART: {...}] (06/12/2026) : JSON a accolades imbriquees possibles
+            // (series multiples), donc on utilise un detecteur a profondeur d'accolades equilibree
+            // (tryExtractChartTag) plutot qu'une regex simple comme pour les deux balises ci-dessus,
+            // qui se laisserait tromper par la premiere accolade fermante rencontree.
+            let chartMatch = tryExtractChartTag(pending);
+            while (chartMatch && !chartDone) {
+              const before = pending.slice(0, chartMatch.start);
+              if (before) res.write(`data: ${JSON.stringify({ content: before })}
+
+`);res.flush();
+              chartDone = true;
+              const c = chartMatch.data;
+              if (c && c.type && Array.isArray(c.labels) && (Array.isArray(c.values) || Array.isArray(c.series))) {
+                try {
+                  const chartImg = gGenerateChartSVG(c.type, c.title, c.labels, c.values, c.series);
+                  res.write(`data: ${JSON.stringify({ chart: chartImg })}\n\n`);
+                } catch (e) { console.error('chart tag generation:', e.message); }
+              } else {
+                console.log('📊 Balise CREATE_CHART ignoree (donnees incompletes ou invalides) :', JSON.stringify(c));
+              }
+              pending = pending.slice(chartMatch.end);
+              chartMatch = tryExtractChartTag(pending);
+            }
+
             }
             const startIdx = findWatchTagStart(pending);
             if (startIdx !== -1) {
@@ -1619,7 +1828,7 @@ const sysContent = (userRealName ? `Prenom reel de l'utilisateur (donnee fiable 
       res.write(`data: ${JSON.stringify({ content: pending })}\n\n`);
       pending = '';
     }
-    reply = reply.replace(/\[GENERATE_IMAGE:\s*[\s\S]+?\]/g, '').replace(/\[CREATE_REMINDER:\s*[^|]+\|[\s\S]+?\]/g, '').replace(/^\s*true\s*$/m, '').trim();
+    reply = stripAllChartTags(reply.replace(/\[GENERATE_IMAGE:\s*[\s\S]+?\]/g, '').replace(/\[CREATE_REMINDER:\s*[^|]+\|[\s\S]+?\]/g, '')).replace(/^\s*true\s*$/m, '').trim();
 
 console.log('🔖 searchSources au moment de l affichage:', JSON.stringify(searchSources));
     // Ajouter les sources reelles si une recherche a trouve quelque chose

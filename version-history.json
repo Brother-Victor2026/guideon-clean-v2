@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.419",
-  "last_update": "06/12/2026 18:54:41",
+  "current_version": "1.0.420",
+  "last_update": "07/12/2026 00:00:05",
   "history": [
+    {
+      "version": "1.0.420",
+      "date": "07/12/2026 00:00:05",
+      "type": "auto",
+      "changes": "Ajout de la generation de graphiques (barres/lignes/camembert) directement dans la conversation"
+    },
     {
       "version": "1.0.419",
       "date": "06/12/2026 18:54:41",
