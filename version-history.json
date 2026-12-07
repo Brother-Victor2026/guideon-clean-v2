@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.420",
-  "last_update": "07/12/2026 00:00:05",
+  "current_version": "1.0.421",
+  "last_update": "07/12/2026 05:43:09",
   "history": [
+    {
+      "version": "1.0.421",
+      "date": "07/12/2026 05:43:09",
+      "type": "auto",
+      "changes": "Export .docx/.pptx des documents generes + robustesse de l'agent multi-etapes"
+    },
     {
       "version": "1.0.420",
       "date": "07/12/2026 00:00:05",

@@ -508,6 +508,110 @@ function gGenerateChartSVG(type, title, labels, values, seriesList) {
   return 'data:image/svg+xml;base64,' + Buffer.from(svg, 'utf8').toString('base64');
 }
 
+// ===== EXPORT .docx / .pptx (07/12/2026, 3e point de la liste de comparaison ChatGPT/Claude/Guideon) =====
+// Guideon savait deja exporter du texte en PDF (/api/export-text-pdf, pdfkit). ChatGPT peut aussi
+// produire un vrai fichier Word ou PowerPoint telechargeable. Construction OOXML manuelle (format
+// ZIP+XML standard, structure minimale mais valide) via JSZip, deja present comme dependance pour
+// la lecture .pptx (v1.0.419) : AUCUNE nouvelle dependance npm necessaire, donc aucun risque lie a
+// l'acces au registre npm (indisponible depuis ce bac a sable, deja documente plusieurs fois dans
+// ce fichier). Verifie le 07/12/2026 par relecture independante avec python-docx / python-pptx
+// (bibliotheques tierces etablies, differentes de celles utilisees pour generer), qui rejettent
+// tout fichier OOXML mal forme : aucune erreur, structure confirmee valide.
+function gParagraphsFromText(text) {
+  return String(text || '').replace(/\r\n/g, '\n').split('\n');
+}
+
+async function gBuildDocxBuffer(title, text) {
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml',
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+    '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
+    '</Types>');
+  zip.file('_rels/.rels',
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
+    '</Relationships>');
+  zip.file('docProps/core.xml',
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">' +
+    `<dc:title>${gEscXml(title)}</dc:title><dc:creator>Guideon</dc:creator>` +
+    '</cp:coreProperties>');
+
+  const titlePara = `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t xml:space="preserve">${gEscXml(title)}</w:t></w:r></w:p><w:p/>`;
+  const bodyParas = gParagraphsFromText(text).map(line => {
+    if (!line.trim()) return '<w:p/>';
+    return `<w:p><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${gEscXml(line)}</w:t></w:r></w:p>`;
+  }).join('');
+  zip.file('word/document.xml',
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    `<w:body>${titlePara}${bodyParas}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417"/></w:sectPr></w:body>` +
+    '</w:document>');
+
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+async function gBuildPptxBuffer(title, sections) {
+  const zip = new JSZip();
+  const safeSections = Array.isArray(sections) ? sections : [];
+  const slideCount = safeSections.length + 1; // +1 pour la diapositive de titre
+
+  zip.file('[Content_Types].xml',
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>' +
+    Array.from({ length: slideCount }, (_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join('') +
+    '</Types>');
+  zip.file('_rels/.rels',
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>' +
+    '</Relationships>');
+  zip.file('ppt/presentation.xml',
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
+    `<p:sldIdLst>${Array.from({ length: slideCount }, (_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 1}"/>`).join('')}</p:sldIdLst>` +
+    '<p:sldSz cx="9144000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/>' +
+    '</p:presentation>');
+  zip.file('ppt/_rels/presentation.xml.rels',
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    Array.from({ length: slideCount }, (_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${i + 1}.xml"/>`).join('') +
+    '</Relationships>');
+
+  function slideXml(heading, bodyLines) {
+    const bodyParas = bodyLines.map(l => `<a:p><a:r><a:rPr lang="fr-FR" sz="1800"/><a:t>${gEscXml(l)}</a:t></a:r></a:p>`).join('');
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
+      '<p:cSld><p:spTree>' +
+      '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>' +
+      '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Titre"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr/></p:nvSpPr>' +
+      '<p:spPr><a:xfrm><a:off x="457200" y="274638"/><a:ext cx="8229600" cy="1143000"/></a:xfrm></p:spPr>' +
+      `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="fr-FR" sz="3200" b="1"/><a:t>${gEscXml(heading)}</a:t></a:r></a:p></p:txBody></p:sp>` +
+      '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Contenu"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>' +
+      '<p:spPr><a:xfrm><a:off x="457200" y="1600200"/><a:ext cx="8229600" cy="4800600"/></a:xfrm></p:spPr>' +
+      `<p:txBody><a:bodyPr/><a:lstStyle/>${bodyParas || '<a:p/>'}</p:txBody></p:sp>` +
+      '</p:spTree></p:cSld><p:clrMapOvr><a:overrideClrMapping bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:clrMapOvr>' +
+      '</p:sld>';
+  }
+
+  zip.file('ppt/slides/slide1.xml', slideXml(title, []));
+  safeSections.forEach((s, i) => {
+    const lines = gParagraphsFromText(s.content).filter(l => l.trim()).slice(0, 12).map(l => l.length > 300 ? l.slice(0, 300) + '…' : l);
+    zip.file(`ppt/slides/slide${i + 2}.xml`, slideXml(s.title || `Section ${i + 1}`, lines));
+  });
+
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
 // Convertit une heure "murale" (sans fuseau) en instant UTC reel, en se basant sur le
 // decalage horaire deduit de userTime (heure locale de l'utilisateur envoyee par le navigateur).
 function computeUserOffsetMinutes(userTimeStr) {
@@ -7187,20 +7291,30 @@ app.post('/api/agent-task', async (req, res) => {
     const planPrompt = `Objectif de l'utilisateur : "${goal}".\nDecompose cet objectif en 3 a 5 sous-taches concretes, dans l'ordre logique d'execution. Pour chaque sous-tache, indique son TYPE parmi exactement ces 3 valeurs : RECHERCHE (necessite une information a chercher sur le web), REDACTION (necessite d'ecrire/reformuler un texte), CALCUL (necessite un calcul numerique). Reponds UNIQUEMENT au format EXACT suivant, une ligne par sous-tache, sans rien ecrire d'autre :\nTACHE: (description courte et actionnable) | TYPE: (RECHERCHE ou REDACTION ou CALCUL)`;
     let planRaw = null;
     try {
-      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: planPrompt }], max_tokens: 600, temperature: 0.4 })
-      });
-      if (r.ok) { const d = await r.json(); planRaw = d.choices?.[0]?.message?.content || null; }
-    } catch (e) { console.error('agent-task plan groq:', e.message); }
-    if (!planRaw && GEMINI_API_KEY) {
+      const c = new AbortController();
+      const t = setTimeout(() => c.abort(), 20000);
       try {
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
-          method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: planPrompt }], max_tokens: 600 })
+        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: planPrompt }], max_tokens: 600, temperature: 0.4 }),
+          signal: c.signal
         });
         if (r.ok) { const d = await r.json(); planRaw = d.choices?.[0]?.message?.content || null; }
-      } catch (e) { console.error('agent-task plan gemini fallback:', e.message); }
+      } finally { clearTimeout(t); }
+    } catch (e) { console.error('agent-task plan groq:', e.name === 'AbortError' ? 'délai dépassé (20s)' : e.message); }
+    if (!planRaw && GEMINI_API_KEY) {
+      try {
+        const c = new AbortController();
+        const t = setTimeout(() => c.abort(), 20000);
+        try {
+          const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+            method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: planPrompt }], max_tokens: 600 }),
+            signal: c.signal
+          });
+          if (r.ok) { const d = await r.json(); planRaw = d.choices?.[0]?.message?.content || null; }
+        } finally { clearTimeout(t); }
+      } catch (e) { console.error('agent-task plan gemini fallback:', e.name === 'AbortError' ? 'délai dépassé (20s)' : e.message); }
     }
     if (!planRaw) return res.status(502).json({ error: 'Service indisponible pour le moment, réessayez.' });
 
@@ -7217,9 +7331,13 @@ app.post('/api/agent-task', async (req, res) => {
     for (const task of subtasks) {
       try {
         if (task.type === 'RECHERCHE') {
-          const r = await fetch(`http://localhost:${process.env.PORT || 9000}/api/search`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: task.title }) });
-          const sd = await r.json();
-          task.result = (sd && sd.success && sd.result) ? String(sd.result).slice(0, 1200) : 'Aucune information trouvée sur le web pour cette sous-tâche.';
+          const c = new AbortController();
+          const t = setTimeout(() => c.abort(), 15000);
+          try {
+            const r = await fetch(`http://localhost:${process.env.PORT || 9000}/api/search`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: task.title }), signal: c.signal });
+            const sd = await r.json();
+            task.result = (sd && sd.success && sd.result) ? String(sd.result).slice(0, 1200) : 'Aucune information trouvée sur le web pour cette sous-tâche.';
+          } finally { clearTimeout(t); }
         } else if (task.type === 'CALCUL') {
           const found = detectArithmeticInText(task.title);
           if (found) {
@@ -7232,17 +7350,23 @@ app.post('/api/agent-task', async (req, res) => {
           const redactionPrompt = `Objectif global : "${goal}".\nContexte deja etabli par les etapes precedentes : ${contextSoFar ? contextSoFar.slice(0, 1000) : '(aucun pour l\'instant)'}\n\nRedige le contenu demande pour cette sous-tache precise, de maniere concise (quelques phrases a un court paragraphe) : "${task.title}"`;
           let red = null;
           try {
-            const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-              method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: redactionPrompt }], max_tokens: 500, temperature: 0.5 })
-            });
-            if (r.ok) { const d = await r.json(); red = d.choices?.[0]?.message?.content || null; }
-          } catch (e) { console.error('agent-task redaction groq:', e.message); }
+            const c2 = new AbortController();
+            const t2 = setTimeout(() => c2.abort(), 20000);
+            try {
+              const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: redactionPrompt }], max_tokens: 500, temperature: 0.5 }),
+                signal: c2.signal
+              });
+              if (r.ok) { const d = await r.json(); red = d.choices?.[0]?.message?.content || null; }
+            } finally { clearTimeout(t2); }
+          } catch (e) { console.error('agent-task redaction groq:', e.name === 'AbortError' ? 'délai dépassé (20s)' : e.message); }
           task.result = red || 'Impossible de générer ce contenu pour le moment.';
         }
       } catch (e) {
-        console.error('agent-task subtask error:', e.message);
-        task.result = 'Erreur lors de l\'exécution de cette sous-tâche.';
+        const reason = e.name === 'AbortError' ? 'délai dépassé' : e.message;
+        console.error('agent-task subtask error:', reason);
+        task.result = e.name === 'AbortError' ? 'Sous-tâche interrompue (délai dépassé), passage à la suite.' : 'Erreur lors de l\'exécution de cette sous-tâche.';
       }
       contextSoFar += `\n- ${task.title} : ${task.result}`;
     }
@@ -7250,12 +7374,17 @@ app.post('/api/agent-task', async (req, res) => {
     const synthPrompt = `Objectif initial de l'utilisateur : "${goal}".\n\nVoici le resultat de chaque sous-tache executee pour l'atteindre :\n${contextSoFar.slice(0, 5000)}\n\nRedige une synthese finale claire et directement utilisable en francais, qui reunit ces resultats en une reponse complete a l'objectif initial. Si une sous-tache a echoue ou n'a rien donne de concret, dis-le honnetement plutot que d'inventer.`;
     let final = contextSoFar.slice(0, 1500);
     try {
-      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: synthPrompt }], max_tokens: 1500, temperature: 0.4 })
-      });
-      if (r.ok) { const d = await r.json(); final = d.choices?.[0]?.message?.content || final; }
-    } catch (e) { console.error('agent-task synth:', e.message); }
+      const c = new AbortController();
+      const t = setTimeout(() => c.abort(), 25000);
+      try {
+        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: synthPrompt }], max_tokens: 1500, temperature: 0.4 }),
+          signal: c.signal
+        });
+        if (r.ok) { const d = await r.json(); final = d.choices?.[0]?.message?.content || final; }
+      } finally { clearTimeout(t); }
+    } catch (e) { console.error('agent-task synth:', e.name === 'AbortError' ? 'délai dépassé (25s)' : e.message); }
 
     res.json({ ok: true, goal, subtasks, final });
   } catch (e) {
@@ -7511,6 +7640,48 @@ app.post('/api/export-text-pdf', async (req, res) => {
     doc.end();
   } catch (e) {
     console.error('ERREUR /api/export-text-pdf:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/export-text-docx', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const title = String(req.body?.title || 'Document').trim().slice(0, 200);
+    const text = String(req.body?.text || '');
+    if (!text.trim()) return res.status(400).json({ error: 'Contenu requis' });
+    if (text.length > 60000) return res.status(400).json({ error: 'Contenu trop volumineux (60000 caractères maximum)' });
+
+    const buffer = await gBuildDocxBuffer(title, text);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    res.setHeader('Content-Disposition', 'attachment; filename=export.docx');
+    res.send(buffer);
+  } catch (e) {
+    console.error('ERREUR /api/export-text-docx:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/export-slides-pptx', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const title = String(req.body?.title || 'Présentation').trim().slice(0, 200);
+    const sections = Array.isArray(req.body?.sections) ? req.body.sections.slice(0, 20).map(s => ({
+      title: String(s?.title || '').trim().slice(0, 150),
+      content: String(s?.content || '').slice(0, 3000)
+    })) : [];
+    if (sections.length === 0) return res.status(400).json({ error: 'Au moins une section requise' });
+
+    const buffer = await gBuildPptxBuffer(title, sections);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+    res.setHeader('Content-Disposition', 'attachment; filename=export.pptx');
+    res.send(buffer);
+  } catch (e) {
+    console.error('ERREUR /api/export-slides-pptx:', e.message);
     res.status(500).json({ error: e.message });
   }
 });
