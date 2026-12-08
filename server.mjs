@@ -17,6 +17,17 @@ import vm from 'vm';
 // avec ChatGPT/Claude qui savent deja lire ces formats, alors que Guideon ne lisait que PDF/CSV).
 import mammoth from 'mammoth';
 import JSZip from 'jszip';
+// 07/12/2026 : execution reelle de code Python demandee par Victor (comparaison avec ChatGPT qui sait
+// executer du code). Ce service Render est une simple instance Node partagee sans sandboxing (confirme
+// via mcp Render : env=node, pas de conteneur isole par requete) : executer du code Python arbitraire
+// directement ici serait une faille de securite grave (acces au systeme de fichiers du serveur, aux
+// variables d'environnement contenant les cles secretes, etc.). On utilise donc un service externe
+// specialise avec isolation materielle forte (microVM Firecracker) : E2B (e2b.dev). Choix fait avec
+// Victor (AskUserQuestion du 06-07/12/2026, reponse "service externe securise Judge0/E2B") : E2B retenu
+// plutot que Judge0 (plans payants uniquement, pas de palier gratuit confirme) grace a son credit
+// gratuit unique de 100$ a l'inscription. Optionnel : si E2B_API_KEY absente, la route repond 503
+// (meme convention que OPENWEATHER_API_KEY / VAPID_OK plus haut).
+import { Sandbox } from '@e2b/code-interpreter';
 
 const app = express();
 app.use(compression({ filter: (req, res) => req.path === '/api/chat' ? false : compression.filter(req, res) }));
@@ -65,6 +76,11 @@ const OPENWEATHER_API_KEY = process.env.OPENWEATHER_API_KEY;
 // source), donc non partage avec les autres utilisateurs de Render. Optionnelle : si absente, le code
 // se comporte comme avant (ipapi.co seul).
 const IPINFO_API_KEY = process.env.IPINFO_API_KEY;
+// Execution Python reelle via E2B (voir commentaire detaille pres de l'import @e2b/code-interpreter
+// plus haut). Le SDK E2B lit cette variable d'environnement automatiquement (confirme par la doc
+// officielle E2B) : pas besoin de la passer explicitement a Sandbox.create(). Optionnelle : si absente,
+// la route /api/execute-python repond 503 "non configuree".
+const E2B_API_KEY = process.env.E2B_API_KEY;
 const pkg = JSON.parse(fs.readFileSync(__dirname + '/package.json', 'utf-8'));
 const VERSION = pkg.version;
 // Identifiant de CET environnement serveur (local ou production), utilise par notifyNewVersion() pour
@@ -7683,5 +7699,52 @@ app.post('/api/export-slides-pptx', async (req, res) => {
   } catch (e) {
     console.error('ERREUR /api/export-slides-pptx:', e.message);
     res.status(500).json({ error: e.message });
+  }
+});
+
+// 07/12/2026 : execution reelle de code Python demandee par Victor (voir E2B_API_KEY et le commentaire
+// pres de l'import @e2b/code-interpreter plus haut pour le choix de ce service et les raisons de
+// securite). Structure de l'objet "execution" (logs.stdout/stderr, error.{name,value,traceback}, text,
+// results[].png) verifiee sur 3 sources independantes de la documentation officielle E2B (page Python
+// dediee, page streaming, reference TypeScript du SDK) avant d'ecrire ce code - voir echange avec
+// Victor. Le sandbox est systematiquement detruit (sbx.kill()) en fin de requete, succes ou echec, pour
+// ne jamais laisser une instance orpheline consommer le credit E2B de Victor.
+app.post('/api/execute-python', async (req, res) => {
+  const token = req.headers.authorization?.split(' ')[1];
+  const user = checkToken(token);
+  if (!user) return res.status(401).json({ error: 'Non autorisé' });
+  if (!E2B_API_KEY) return res.status(503).json({ error: "Exécution de code Python non configurée sur le serveur" });
+  const code = String(req.body?.code || '');
+  if (!code.trim()) return res.status(400).json({ error: 'Code requis' });
+  if (code.length > 10000) return res.status(400).json({ error: 'Code trop volumineux (10000 caractères maximum)' });
+
+  const SANDBOX_TIMEOUT_MS = 30000; // duree de vie max du sandbox : limite le cout et evite un blocage indefini
+  let sbx = null;
+  try {
+    sbx = await Sandbox.create({ timeoutMs: SANDBOX_TIMEOUT_MS });
+    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('GUIDEON_TIMEOUT')), SANDBOX_TIMEOUT_MS));
+    const execution = await Promise.race([sbx.runCode(code), timeoutPromise]);
+
+    // Image generee par le code (ex: graphique matplotlib) : on recupere le 1er resultat contenant un
+    // PNG, s'il y en a un, pour l'afficher dans le chat comme les autres images deja supportees.
+    let image = null;
+    if (Array.isArray(execution.results)) {
+      const withPng = execution.results.find(r => r && r.png);
+      if (withPng) image = 'data:image/png;base64,' + withPng.png;
+    }
+
+    res.json({
+      stdout: Array.isArray(execution.logs?.stdout) ? execution.logs.stdout.join('') : '',
+      stderr: Array.isArray(execution.logs?.stderr) ? execution.logs.stderr.join('') : '',
+      result: typeof execution.text === 'string' ? execution.text : null,
+      error: execution.error ? { name: execution.error.name, message: execution.error.value, traceback: execution.error.traceback } : null,
+      image
+    });
+  } catch (e) {
+    const timedOut = e && e.message === 'GUIDEON_TIMEOUT';
+    console.error('ERREUR /api/execute-python:', e.message);
+    res.status(timedOut ? 504 : 500).json({ error: timedOut ? 'Délai dépassé (30 secondes maximum), exécution interrompue.' : (e.message || "Erreur lors de l'exécution") });
+  } finally {
+    if (sbx) { try { await sbx.kill(); } catch (killErr) { console.error('Erreur fermeture sandbox E2B:', killErr.message); } }
   }
 });

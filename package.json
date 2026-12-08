@@ -1,9 +1,10 @@
 {
   "name": "guideon",
-  "version": "1.0.421",
+  "version": "1.0.422",
   "type": "module",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.116.0",
+    "@e2b/code-interpreter": "^1.5.1",
     "@supabase/supabase-js": "^2.106.1",
     "compression": "^1.8.1",
     "dotenv": "^17.4.2",
