@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.422",
-  "last_update": "08/12/2026 03:55:39",
+  "current_version": "1.0.423",
+  "last_update": "08/12/2026 11:04:49",
   "history": [
+    {
+      "version": "1.0.423",
+      "date": "08/12/2026 11:04:49",
+      "type": "auto",
+      "changes": "Ajout de la lecture reelle des emails Gmail (OAuth2 + scope readonly)"
+    },
     {
       "version": "1.0.422",
       "date": "08/12/2026 03:55:39",

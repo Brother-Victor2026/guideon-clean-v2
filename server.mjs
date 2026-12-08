@@ -81,6 +81,14 @@ const IPINFO_API_KEY = process.env.IPINFO_API_KEY;
 // officielle E2B) : pas besoin de la passer explicitement a Sandbox.create(). Optionnelle : si absente,
 // la route /api/execute-python repond 503 "non configuree".
 const E2B_API_KEY = process.env.E2B_API_KEY;
+// Lecture Gmail reelle (08/12/2026) : identifiant OAuth 2.0 dedie, cree par Victor le 08/12/2026
+// specifiquement pour cet usage (distinct de GOOGLE_CLIENT_ID qui sert uniquement a la connexion
+// "Se connecter avec Google", scope minimal email/profil). Scope demande : gmail.readonly uniquement
+// (lecture seule, aucune suppression ni envoi possible). Flux "offline" + refresh_token stocke dans
+// Supabase (table gmail_tokens) pour ne pas redemander le consentement a chaque fois.
+const GOOGLE_GMAIL_CLIENT_ID = process.env.GOOGLE_GMAIL_CLIENT_ID;
+const GOOGLE_GMAIL_CLIENT_SECRET = process.env.GOOGLE_GMAIL_CLIENT_SECRET;
+const GMAIL_REDIRECT_URI = `${process.env.APP_URL || 'https://guideon-8h4m.onrender.com'}/api/gmail/callback`;
 const pkg = JSON.parse(fs.readFileSync(__dirname + '/package.json', 'utf-8'));
 const VERSION = pkg.version;
 // Identifiant de CET environnement serveur (local ou production), utilise par notifyNewVersion() pour
@@ -7746,5 +7754,170 @@ app.post('/api/execute-python', async (req, res) => {
     res.status(timedOut ? 504 : 500).json({ error: timedOut ? 'Délai dépassé (30 secondes maximum), exécution interrompue.' : (e.message || "Erreur lors de l'exécution") });
   } finally {
     if (sbx) { try { await sbx.kill(); } catch (killErr) { console.error('Erreur fermeture sandbox E2B:', killErr.message); } }
+  }
+});
+
+// ===== Lecture Gmail reelle (08/12/2026) =====
+// Flux OAuth2 "Authorization Code" standard de Google, verifie sur la documentation officielle avant
+// implementation (endpoints et parametres non devines) :
+// - Autorisation : https://accounts.google.com/o/oauth2/v2/auth
+// - Echange/rafraichissement de jeton : https://oauth2.googleapis.com/token
+// - Identite du compte connecte : https://openidconnect.googleapis.com/v1/userinfo
+// - Lecture des messages : https://gmail.googleapis.com/gmail/v1/users/me/messages (list puis get,
+//   format=metadata). Seul le scope gmail.readonly est demande : lecture seule, aucune suppression ni
+//   envoi possible depuis Guidéon.
+
+function gGmailHtmlPage(title, message, ok) {
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${title}</title>
+  <style>body{background:#0f0f1a;color:#e5e7eb;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center;padding:20px;box-sizing:border-box;}
+  .card{background:#1a1a2e;border:1px solid #2d1b69;border-radius:16px;padding:32px;max-width:420px;}
+  h1{font-size:18px;margin:0 0 12px;color:${ok ? '#a78bfa' : '#ef4444'};}
+  p{font-size:14px;line-height:1.6;color:#9ca3af;}
+  a{color:#a78bfa;}</style></head>
+  <body><div class="card"><h1>${ok ? '✅' : '❌'} ${title}</h1><p>${message}</p><p><a href="${process.env.APP_URL || 'https://guideon-8h4m.onrender.com'}">← Retourner à Guidéon</a></p></div></body></html>`;
+}
+
+// Etape 1 : redirection vers l'ecran de consentement Google (navigation directe du navigateur, pas un
+// appel fetch : le jeton Guidéon est donc passe en parametre d'URL plutot qu'en en-tete Authorization).
+app.get('/api/gmail/auth', (req, res) => {
+  const token = String(req.query.token || '');
+  const user = checkToken(token);
+  if (!user) return res.status(401).send(gGmailHtmlPage('Non autorisé', "Ta session Guidéon a expiré ou ce lien n'est plus valide. Reviens dans l'application et relance la connexion Gmail depuis là.", false));
+  if (!GOOGLE_GMAIL_CLIENT_ID) return res.status(503).send(gGmailHtmlPage('Non configuré', "La lecture Gmail n'est pas encore configurée sur le serveur.", false));
+
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: GOOGLE_GMAIL_CLIENT_ID,
+    redirect_uri: GMAIL_REDIRECT_URI,
+    scope: 'https://www.googleapis.com/auth/gmail.readonly openid email',
+    access_type: 'offline',
+    prompt: 'consent',
+    state: token
+  });
+  res.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + params.toString());
+});
+
+// Etape 2 : Google redirige ici apres le consentement (ou le refus) de l'utilisateur.
+app.get('/api/gmail/callback', async (req, res) => {
+  const { code, state, error: googleError } = req.query;
+  if (googleError) {
+    return res.send(gGmailHtmlPage('Connexion annulée', "Tu as refusé l'accès, ou la connexion a été annulée. Aucune information n'a été transmise à Guidéon.", false));
+  }
+  const user = checkToken(String(state || ''));
+  if (!user) return res.status(401).send(gGmailHtmlPage('Non autorisé', "Lien de connexion invalide ou expiré. Relance la connexion Gmail depuis Guidéon.", false));
+  if (!GOOGLE_GMAIL_CLIENT_ID || !GOOGLE_GMAIL_CLIENT_SECRET) return res.status(503).send(gGmailHtmlPage('Non configuré', "La lecture Gmail n'est pas encore configurée sur le serveur.", false));
+  if (!code) return res.status(400).send(gGmailHtmlPage('Erreur', "Code d'autorisation manquant.", false));
+
+  try {
+    const c1 = new AbortController(); const t1 = setTimeout(() => c1.abort(), 15000);
+    let tokenResp;
+    try {
+      tokenResp = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ code: String(code), client_id: GOOGLE_GMAIL_CLIENT_ID, client_secret: GOOGLE_GMAIL_CLIENT_SECRET, redirect_uri: GMAIL_REDIRECT_URI, grant_type: 'authorization_code' }),
+        signal: c1.signal
+      });
+    } finally { clearTimeout(t1); }
+    const tokenData = await tokenResp.json();
+    if (!tokenResp.ok || !tokenData.refresh_token) {
+      console.error('ERREUR echange token Gmail:', JSON.stringify(tokenData));
+      return res.status(400).send(gGmailHtmlPage('Échec de la connexion', "Google n'a pas renvoyé d'accès valable. Réessaie la connexion depuis Guidéon.", false));
+    }
+
+    let gmailEmail = null;
+    try {
+      const c2 = new AbortController(); const t2 = setTimeout(() => c2.abort(), 10000);
+      let userinfoResp;
+      try {
+        userinfoResp = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + tokenData.access_token }, signal: c2.signal });
+      } finally { clearTimeout(t2); }
+      if (userinfoResp.ok) { const info = await userinfoResp.json(); gmailEmail = info.email || null; }
+    } catch (e) { console.error('Avertissement : recuperation email Gmail echouee (non bloquant):', e.message); }
+
+    const { error: dbError } = await sbAdmin.from('gmail_tokens').upsert({
+      user_id: String(user.id), gmail_email: gmailEmail, refresh_token: tokenData.refresh_token, updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+    if (dbError) { console.error('ERREUR sauvegarde jeton Gmail:', dbError.message); return res.status(500).send(gGmailHtmlPage('Erreur', "La connexion a réussi côté Google mais n'a pas pu être enregistrée. Réessaie.", false)); }
+
+    res.send(gGmailHtmlPage('Gmail connecté', `Ton compte${gmailEmail ? ' (' + gmailEmail + ')' : ''} est maintenant connecté. Guidéon peut lire tes emails (lecture seule) quand tu le lui demandes dans le chat.`, true));
+  } catch (e) {
+    const timedOut = e && e.name === 'AbortError';
+    console.error('ERREUR /api/gmail/callback:', e.message);
+    res.status(500).send(gGmailHtmlPage('Erreur', timedOut ? "Google a mis trop de temps à répondre. Réessaie." : "Une erreur est survenue pendant la connexion. Réessaie.", false));
+  }
+});
+
+// Etape 3 : lecture reelle des messages (appelee via fetch depuis le chat, en JSON, avec le jeton Guidéon
+// dans l'en-tete Authorization comme les autres routes).
+app.get('/api/gmail/messages', async (req, res) => {
+  const token = req.headers.authorization?.split(' ')[1];
+  const user = checkToken(token);
+  if (!user) return res.status(401).json({ error: 'Non autorisé' });
+  if (!GOOGLE_GMAIL_CLIENT_ID || !GOOGLE_GMAIL_CLIENT_SECRET) return res.status(503).json({ error: "Lecture Gmail non configurée sur le serveur" });
+
+  const maxResults = Math.min(Math.max(parseInt(req.query.maxResults, 10) || 10, 1), 20);
+  const q = req.query.q ? String(req.query.q).slice(0, 200) : undefined;
+
+  try {
+    const { data: row, error: dbError } = await sbAdmin.from('gmail_tokens').select('refresh_token').eq('user_id', String(user.id)).maybeSingle();
+    if (dbError) throw new Error('Erreur base de données : ' + dbError.message);
+    if (!row) return res.status(409).json({ error: 'gmail_not_connected', message: "Gmail n'est pas encore connecté. Connecte-le d'abord depuis Guidéon.", connectUrl: `/api/gmail/auth?token=${encodeURIComponent(token)}` });
+
+    // Rafraichit un jeton d'acces a partir du refresh_token stocke (celui-ci n'expire pas, sauf revocation).
+    const c1 = new AbortController(); const t1 = setTimeout(() => c1.abort(), 15000);
+    let refreshResp;
+    try {
+      refreshResp = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: GOOGLE_GMAIL_CLIENT_ID, client_secret: GOOGLE_GMAIL_CLIENT_SECRET, refresh_token: row.refresh_token, grant_type: 'refresh_token' }),
+        signal: c1.signal
+      });
+    } finally { clearTimeout(t1); }
+    const refreshData = await refreshResp.json();
+    if (!refreshResp.ok || !refreshData.access_token) {
+      console.error('ERREUR rafraichissement jeton Gmail:', JSON.stringify(refreshData));
+      if (refreshData.error === 'invalid_grant') {
+        await sbAdmin.from('gmail_tokens').delete().eq('user_id', String(user.id));
+        return res.status(409).json({ error: 'gmail_not_connected', message: "L'accès Gmail a été révoqué. Reconnecte-le depuis Guidéon.", connectUrl: `/api/gmail/auth?token=${encodeURIComponent(token)}` });
+      }
+      return res.status(502).json({ error: "Impossible de rafraîchir l'accès Gmail pour le moment." });
+    }
+    const accessToken = refreshData.access_token;
+
+    const listParams = new URLSearchParams({ maxResults: String(maxResults), labelIds: 'INBOX' });
+    if (q) listParams.set('q', q);
+    const c2 = new AbortController(); const t2 = setTimeout(() => c2.abort(), 15000);
+    let listResp;
+    try {
+      listResp = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?' + listParams.toString(), { headers: { Authorization: 'Bearer ' + accessToken }, signal: c2.signal });
+    } finally { clearTimeout(t2); }
+    const listData = await listResp.json();
+    if (!listResp.ok) { console.error('ERREUR liste messages Gmail:', JSON.stringify(listData)); return res.status(502).json({ error: "Impossible de récupérer la liste des emails." }); }
+    const ids = Array.isArray(listData.messages) ? listData.messages.slice(0, maxResults) : [];
+
+    const messages = [];
+    for (const m of ids) {
+      const c3 = new AbortController(); const t3 = setTimeout(() => c3.abort(), 15000);
+      try {
+        const mp = new URLSearchParams({ format: 'metadata' });
+        mp.append('metadataHeaders', 'Subject'); mp.append('metadataHeaders', 'From'); mp.append('metadataHeaders', 'Date');
+        const detailResp = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?${mp.toString()}`, { headers: { Authorization: 'Bearer ' + accessToken }, signal: c3.signal });
+        const detail = await detailResp.json();
+        if (detailResp.ok) {
+          const headers = Array.isArray(detail.payload?.headers) ? detail.payload.headers : [];
+          const getHeader = (name) => headers.find(h => h.name === name)?.value || '';
+          messages.push({ subject: getHeader('Subject') || '(sans objet)', from: getHeader('From'), date: getHeader('Date'), snippet: detail.snippet || '' });
+        }
+      } catch (e) { console.error('Avertissement : lecture d\'un message Gmail echouee (ignore):', e.message); }
+      finally { clearTimeout(t3); }
+    }
+
+    res.json({ messages, resultSizeEstimate: listData.resultSizeEstimate ?? messages.length });
+  } catch (e) {
+    const timedOut = e && e.name === 'AbortError';
+    console.error('ERREUR /api/gmail/messages:', e.message);
+    res.status(500).json({ error: timedOut ? "Google a mis trop de temps à répondre." : (e.message || 'Erreur lors de la lecture des emails') });
   }
 });
