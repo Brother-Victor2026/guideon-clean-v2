@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.424",
+  "current_version": "1.0.425",
   "last_update": "09/12/2026 03:54:09",
   "history": [
+    {
+      "version": "1.0.425",
+      "date": "09/12/2026 03:54:09",
+      "type": "auto",
+      "changes": "Diagnostic: log l'objet erreur complet sur l'echec /api/execute-python"
+    },
     {
       "version": "1.0.424",
       "date": "09/12/2026 03:54:09",

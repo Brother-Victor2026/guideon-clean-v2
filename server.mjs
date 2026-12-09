@@ -7750,7 +7750,10 @@ app.post('/api/execute-python', async (req, res) => {
     });
   } catch (e) {
     const timedOut = e && e.message === 'GUIDEON_TIMEOUT';
-    console.error('ERREUR /api/execute-python:', e.message);
+    // 09/12/2026 : log de diagnostic temporaire - le message "403 Forbidden" seul ne dit pas si c'est
+    // la cle E2B qui est invalide, expiree, sans credit, ou une autre cause. On logue l'objet erreur
+    // complet (pas seulement .message) pour voir le detail reel renvoye par le SDK E2B au prochain test.
+    console.error('ERREUR /api/execute-python:', e.message, '| detail complet:', e);
     res.status(timedOut ? 504 : 500).json({ error: timedOut ? 'Délai dépassé (30 secondes maximum), exécution interrompue.' : (e.message || "Erreur lors de l'exécution") });
   } finally {
     if (sbx) { try { await sbx.kill(); } catch (killErr) { console.error('Erreur fermeture sandbox E2B:', killErr.message); } }
