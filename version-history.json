@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.425",
-  "last_update": "09/12/2026 03:54:09",
+  "current_version": "1.0.426",
+  "last_update": "09/12/2026 09:25:29",
   "history": [
+    {
+      "version": "1.0.426",
+      "date": "09/12/2026 09:25:29",
+      "type": "auto",
+      "changes": "Ajout page publique de politique de confidentialite + parametre hl pour la video de demo Gmail"
+    },
     {
       "version": "1.0.425",
       "date": "09/12/2026 03:54:09",

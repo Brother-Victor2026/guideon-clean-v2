@@ -7797,6 +7797,12 @@ app.get('/api/gmail/auth', (req, res) => {
     prompt: 'consent',
     state: token
   });
+  // 09/12/2026 : parametre optionnel &hl=xx (ex: hl=en), utilise UNIQUEMENT par Victor pour filmer la
+  // video de demonstration exigee par Google en anglais pour la verification du scope gmail.readonly.
+  // N'affecte jamais les utilisateurs normaux de Guidéon (ils n'ajoutent jamais ce parametre, et sans
+  // lui le comportement est inchange : Google choisit la langue selon le navigateur de l'utilisateur).
+  const hl = String(req.query.hl || '');
+  if (/^[a-z]{2}(-[A-Z]{2})?$/.test(hl)) params.set('hl', hl);
   res.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + params.toString());
 });
 
