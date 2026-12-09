@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.426",
-  "last_update": "09/12/2026 09:25:29",
+  "current_version": "1.0.427",
+  "last_update": "09/12/2026 09:34:23",
   "history": [
+    {
+      "version": "1.0.427",
+      "date": "09/12/2026 09:34:23",
+      "type": "auto",
+      "changes": "Ajout d'un lien \"Mode demo (EN)\" dans l'outil Gmail"
+    },
     {
       "version": "1.0.426",
       "date": "09/12/2026 09:25:29",
