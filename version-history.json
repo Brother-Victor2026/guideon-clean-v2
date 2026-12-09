@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.423",
-  "last_update": "08/12/2026 11:04:49",
+  "current_version": "1.0.424",
+  "last_update": "09/12/2026 03:54:09",
   "history": [
+    {
+      "version": "1.0.424",
+      "date": "09/12/2026 03:54:09",
+      "type": "auto",
+      "changes": "Ajout d'un bouton Nettoyer apres l'extraction de texte dans Mes documents"
+    },
     {
       "version": "1.0.423",
       "date": "08/12/2026 11:04:49",
