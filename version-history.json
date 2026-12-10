@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.428",
-  "last_update": "10/12/2026 03:17:51",
+  "current_version": "1.0.429",
+  "last_update": "10/12/2026 07:42:27",
   "history": [
+    {
+      "version": "1.0.429",
+      "date": "10/12/2026 07:42:27",
+      "type": "auto",
+      "changes": "Clarifie le changement de compte Gmail et ajoute une demande d'accès via le formulaire RGPD"
+    },
     {
       "version": "1.0.428",
       "date": "10/12/2026 03:17:51",
