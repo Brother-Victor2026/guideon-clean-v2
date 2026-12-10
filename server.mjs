@@ -3102,7 +3102,7 @@ app.post('/api/forgot-password', async (req, res) => {
                 // Envoyer l'email avec Resend
                 try {
                   await resend.emails.send({
-                    from: 'Guidéon <codjovictorbossou@gmail.com>',
+                    from: 'Guidéon <contact.homeguideon@gmail.com>',
                     to: email,
                     subject: 'Réinitialisation de votre mot de passe - Guidéon',
                     html: `<h2>Réinitialisation</h2><p><a href="${resetUrl}">Réinitialiser mon mot de passe</a></p><p>Lien expire dans 1 heure.</p>`
@@ -3122,8 +3122,8 @@ function gLegalPage(title, bodyHtml) {
 app.get('/politique-confidentialite', (req, res) => {
   res.send(gLegalPage('Politique de confidentialité', `
   <h1>Politique de confidentialité</h1>
-  <div class="maj">Dernière mise à jour : 16 novembre 2026</div>
-  <p>Guidéon est un assistant conversationnel développé par Victor Bossou (contact : <a href="mailto:codjovictorbossou@gmail.com">codjovictorbossou@gmail.com</a>, WhatsApp : <a href="https://wa.me/2290155722973">+229 01 55 72 29 73</a>). Cette page explique quelles données sont collectées et comment elles sont utilisées.</p>
+  <div class="maj">Dernière mise à jour : 10 décembre 2026</div>
+  <p>Guidéon est un assistant conversationnel développé par Victor Bossou (contact : <a href="mailto:contact.homeguideon@gmail.com">contact.homeguideon@gmail.com</a>, WhatsApp : <a href="https://wa.me/2290155722973">+229 01 55 72 29 73</a>). Cette page explique quelles données sont collectées et comment elles sont utilisées.</p>
   <h2>Données collectées</h2>
   <ul>
     <li>Informations de compte : email, nom, mot de passe (stocké de façon chiffrée/hachée)</li>
@@ -3131,6 +3131,7 @@ app.get('/politique-confidentialite', (req, res) => {
     <li>Si vous activez la localisation : une étiquette de pays/ville approximative</li>
     <li>Si vous vous connectez avec Google : votre nom et votre email, fournis directement par Google</li>
     <li>Si vous utilisez la sauvegarde Google Drive : Guidéon crée un seul fichier de sauvegarde dans votre propre Drive et n'accède à aucun autre fichier (autorisation Google limitée au type "drive.file")</li>
+    <li>Si vous connectez votre compte Gmail (facultatif) : un jeton sécurisé permettant à Guidéon d'accéder, en <b>lecture seule</b>, à l'objet, l'expéditeur, la date et un court extrait de vos emails lorsque vous le demandez. Guidéon ne peut ni envoyer ni supprimer aucun email, et vous pouvez déconnecter cet accès à tout moment depuis l'outil Gmail de l'application</li>
     <li>Les messages que vous envoyez à Guidéon, pour pouvoir y répondre</li>
   </ul>
   <h2>Pourquoi ces données sont utilisées</h2>
@@ -3141,7 +3142,7 @@ app.get('/politique-confidentialite', (req, res) => {
     <li><b>Groq</b> et <b>Google Gemini</b> : reçoivent le texte de vos messages pour générer les réponses de l'IA</li>
     <li><b>Supabase</b> : héberge la base de données (comptes, conversations, rappels)</li>
     <li><b>Render</b> : héberge l'application elle-même</li>
-    <li><b>Google</b> : uniquement si vous choisissez la connexion Google ou la sauvegarde Google Drive</li>
+    <li><b>Google</b> : uniquement si vous choisissez la connexion Google, la sauvegarde Google Drive, ou la lecture Gmail (lecture seule)</li>
   </ul>
   <p>Ces données ne sont jamais vendues et ne sont partagées avec aucun tiers à des fins publicitaires.</p>
   <h2>Conservation des données</h2>
@@ -3173,7 +3174,7 @@ app.get('/conditions-utilisation', (req, res) => {
   <h2>Droit applicable</h2>
   <p>Les présentes conditions sont régies par les lois de la République du Bénin.</p>
   <h2>Contact</h2>
-  <p>Pour toute question : <a href="mailto:codjovictorbossou@gmail.com">codjovictorbossou@gmail.com</a> ou <a href="https://wa.me/2290155722973">WhatsApp</a>.</p>
+  <p>Pour toute question : <a href="mailto:contact.homeguideon@gmail.com">contact.homeguideon@gmail.com</a> ou <a href="https://wa.me/2290155722973">WhatsApp</a>.</p>
   `));
 });
 
@@ -5521,7 +5522,7 @@ app.post('/api/send-complaint-email', async (req, res) => {
         <p>👨‍💼 Victor Hugo Bossou</p>
         <p>🏢 Guidéon Labs</p>
         <p>🌍 Bénin, Afrique</p>
-        <p>📧 codjovictorbossou@gmail.com</p>
+        <p>📧 contact.homeguideon@gmail.com</p>
         <p>🔗 <a href="https://guideon-8h4m.onrender.com" style="color:#f59e0b;text-decoration:none;">guideon-8h4m.onrender.com</a></p>
       </div>
     </div>
@@ -5552,7 +5553,7 @@ app.post('/api/send-complaint-email', async (req, res) => {
         
         <p style="font-size:12px;color:#7c3aed;"><strong>Besoin d'aide?</strong></p>
         <p style="font-size:12px;color:#9ca3af;">
-          Contactez: <a href="mailto:codjovictorbossou@gmail.com" style="color:#f59e0b;text-decoration:none;">codjovictorbossou@gmail.com</a><br>
+          Contactez: <a href="mailto:contact.homeguideon@gmail.com" style="color:#f59e0b;text-decoration:none;">contact.homeguideon@gmail.com</a><br>
           Référence: ${complaintId}
         </p>
       </div>

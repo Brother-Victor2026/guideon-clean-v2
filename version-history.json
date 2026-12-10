@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.429",
-  "last_update": "10/12/2026 07:42:27",
+  "current_version": "1.0.430",
+  "last_update": "10/12/2026 13:13:41",
   "history": [
+    {
+      "version": "1.0.430",
+      "date": "10/12/2026 13:13:41",
+      "type": "auto",
+      "changes": "Harmonise les politiques de confidentialité avec celle soumise à Google + change l'email de contact public"
+    },
     {
       "version": "1.0.429",
       "date": "10/12/2026 07:42:27",
