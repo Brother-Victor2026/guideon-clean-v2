@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.430",
-  "last_update": "10/12/2026 13:13:41",
+  "current_version": "1.0.431",
+  "last_update": "10/12/2026 13:48:16",
   "history": [
+    {
+      "version": "1.0.431",
+      "date": "10/12/2026 13:48:16",
+      "type": "auto",
+      "changes": "Corrige la couleur annoncée de l'écran Google non validé (rouge, pas bleu)"
+    },
     {
       "version": "1.0.430",
       "date": "10/12/2026 13:13:41",
