@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.427",
-  "last_update": "09/12/2026 09:34:23",
+  "current_version": "1.0.428",
+  "last_update": "10/12/2026 03:17:51",
   "history": [
+    {
+      "version": "1.0.428",
+      "date": "10/12/2026 03:17:51",
+      "type": "auto",
+      "changes": "Gmail : possibilite reelle de changer/deconnecter le compte connecte"
+    },
     {
       "version": "1.0.427",
       "date": "09/12/2026 09:34:23",

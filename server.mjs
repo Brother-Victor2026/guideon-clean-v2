@@ -7794,7 +7794,11 @@ app.get('/api/gmail/auth', (req, res) => {
     redirect_uri: GMAIL_REDIRECT_URI,
     scope: 'https://www.googleapis.com/auth/gmail.readonly openid email',
     access_type: 'offline',
-    prompt: 'consent',
+    // 10/12/2026 : "select_account" ajoute en plus de "consent" (confirme sur le code source officiel
+    // de google-auth-library-nodejs, les 2 valeurs se combinent avec un espace) - sans lui, si le
+    // navigateur a deja une session Google active, Google reutilise ce compte directement sans jamais
+    // proposer le choix, rendant impossible le changement de compte Gmail connecte (bug signale par Victor).
+    prompt: 'consent select_account',
     state: token
   });
   // 09/12/2026 : parametre optionnel &hl=xx (ex: hl=en), utilise UNIQUEMENT par Victor pour filmer la
@@ -7869,7 +7873,7 @@ app.get('/api/gmail/messages', async (req, res) => {
   const q = req.query.q ? String(req.query.q).slice(0, 200) : undefined;
 
   try {
-    const { data: row, error: dbError } = await sbAdmin.from('gmail_tokens').select('refresh_token').eq('user_id', String(user.id)).maybeSingle();
+    const { data: row, error: dbError } = await sbAdmin.from('gmail_tokens').select('refresh_token, gmail_email').eq('user_id', String(user.id)).maybeSingle();
     if (dbError) throw new Error('Erreur base de données : ' + dbError.message);
     if (!row) return res.status(409).json({ error: 'gmail_not_connected', message: "Gmail n'est pas encore connecté. Connecte-le d'abord depuis Guidéon.", connectUrl: `/api/gmail/auth?token=${encodeURIComponent(token)}` });
 
@@ -7923,10 +7927,40 @@ app.get('/api/gmail/messages', async (req, res) => {
       finally { clearTimeout(t3); }
     }
 
-    res.json({ messages, resultSizeEstimate: listData.resultSizeEstimate ?? messages.length });
+    res.json({ messages, resultSizeEstimate: listData.resultSizeEstimate ?? messages.length, connectedEmail: row.gmail_email || null });
   } catch (e) {
     const timedOut = e && e.name === 'AbortError';
     console.error('ERREUR /api/gmail/messages:', e.message);
     res.status(500).json({ error: timedOut ? "Google a mis trop de temps à répondre." : (e.message || 'Erreur lors de la lecture des emails') });
+  }
+});
+
+// Deconnexion Gmail (10/12/2026, demande par Victor) : revoque le jeton cote Google (best-effort, ne
+// bloque jamais la suppression locale si Google ne repond pas) puis supprime la ligne gmail_tokens.
+// Endpoint officiel de revocation confirme sur le code source de google-auth-library-nodejs (classe
+// OAuth2Client, methode revokeToken) : POST https://oauth2.googleapis.com/revoke?token=xxx, sans corps.
+app.post('/api/gmail/disconnect', async (req, res) => {
+  const token = req.headers.authorization?.split(' ')[1];
+  const user = checkToken(token);
+  if (!user) return res.status(401).json({ error: 'Non autorisé' });
+  try {
+    const { data: row, error: dbError } = await sbAdmin.from('gmail_tokens').select('refresh_token').eq('user_id', String(user.id)).maybeSingle();
+    if (dbError) throw new Error('Erreur base de données : ' + dbError.message);
+    if (row && row.refresh_token) {
+      const c = new AbortController(); const t = setTimeout(() => c.abort(), 10000);
+      try {
+        await fetch('https://oauth2.googleapis.com/revoke?' + new URLSearchParams({ token: row.refresh_token }).toString(), { method: 'POST', signal: c.signal });
+      } catch (revokeErr) {
+        // Best-effort : meme si la revocation cote Google echoue (reseau, jeton deja invalide...), on
+        // supprime quand meme la ligne locale - Guidéon ne doit jamais garder un acces que l'utilisateur
+        // a demande a retirer, meme si l'etat cote Google reste incertain.
+        console.error('Avertissement : revocation Google echouee (suppression locale quand meme):', revokeErr.message);
+      } finally { clearTimeout(t); }
+    }
+    await sbAdmin.from('gmail_tokens').delete().eq('user_id', String(user.id));
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('ERREUR /api/gmail/disconnect:', e.message);
+    res.status(500).json({ error: e.message || 'Erreur lors de la déconnexion' });
   }
 });
