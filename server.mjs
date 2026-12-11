@@ -225,21 +225,41 @@ if (!process.env.RESEND_API_KEY) {
   console.log('⚠️ RESEND_API_KEY absente : aucun email de réclamation ne peut être envoyé');
 }
 
-// Transporteur Gmail SMTP (compte dédié) : contrairement à test@resend.dev (qui ne peut
-// délivrer qu'à l'adresse du compte Resend lui-même, sans domaine vérifié), un vrai compte
-// Gmail peut envoyer à n'importe quel destinataire. Utilisé uniquement pour les emails de
-// confirmation RGPD destinés aux utilisateurs eux-mêmes.
-const gmailTransporter = (process.env.EMAIL_USER && process.env.EMAIL_PASS)
-  ? nodemailer.createTransport({
-      host: 'smtp.gmail.com',
-      port: 465,
-      secure: true,
-      family: 4, // Force IPv4 : Render ne route pas l'IPv6 de smtp.gmail.com (ENETUNREACH observé en logs)
-      auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS }
-    })
-  : null;
-if (!gmailTransporter) {
+// Envoi Gmail SMTP (compte dédié) : contrairement à test@resend.dev (qui ne peut délivrer qu'à
+// l'adresse du compte Resend lui-même, sans domaine vérifié), un vrai compte Gmail peut envoyer à
+// n'importe quel destinataire. Utilisé uniquement pour les emails de confirmation RGPD destinés
+// aux utilisateurs eux-mêmes.
+//
+// IMPORTANT : Render ne route pas l'IPv6 sortant, et smtp.gmail.com répond en IPv6 ET IPv4.
+// Deux tentatives précédentes ont échoué à forcer IPv4 de façon fiable (l'option `family` n'est
+// pas honorée par nodemailer pour ce type de connexion, et dns.setDefaultResultOrder('ipv4first')
+// n'a pas suffi non plus - ENETUNREACH persistant en logs malgré les deux). Solution définitive :
+// on résout nous-mêmes une adresse IPv4 de smtp.gmail.com via dns.resolve4 (qui retourne
+// explicitement des IPv4, sans ambiguïté) et on se connecte directement dessus, avec `servername`
+// pour que la vérification TLS du certificat reste correcte malgré la connexion par IP brute.
+const EMAIL_USER = process.env.EMAIL_USER;
+const EMAIL_PASS = process.env.EMAIL_PASS;
+if (!EMAIL_USER || !EMAIL_PASS) {
   console.log('⚠️ EMAIL_USER/EMAIL_PASS absents : confirmation RGPD aux utilisateurs désactivée (repli sur Resend, limité)');
+}
+
+async function sendViaGmailSmtp(mailOptions) {
+  if (!EMAIL_USER || !EMAIL_PASS) throw new Error('EMAIL_USER/EMAIL_PASS absents');
+  let host = 'smtp.gmail.com';
+  try {
+    const addrs = await dns.promises.resolve4('smtp.gmail.com');
+    if (addrs && addrs.length) host = addrs[Math.floor(Math.random() * addrs.length)];
+  } catch (e) {
+    console.error('⚠️ Résolution IPv4 de smtp.gmail.com échouée, tentative via le nom d\'hôte:', e.message);
+  }
+  const transporter = nodemailer.createTransport({
+    host,
+    port: 465,
+    secure: true,
+    tls: { servername: 'smtp.gmail.com' }, // SNI/vérif. certificat correcte malgré la connexion par IP
+    auth: { user: EMAIL_USER, pass: EMAIL_PASS }
+  });
+  return transporter.sendMail(mailOptions);
 }
 
 // Suppression automatique des conversations inactives depuis 30 jours (messages + conversation).
@@ -5601,13 +5621,13 @@ app.post('/api/send-complaint-email', async (req, res) => {
     }
     
     // Envoyer confirmation à l'utilisateur (ne doit jamais bloquer l'enregistrement de la
-    // réclamation). Via Gmail SMTP (gmailTransporter) quand disponible, pour pouvoir livrer
+    // réclamation). Via Gmail SMTP (sendViaGmailSmtp) quand disponible, pour pouvoir livrer
     // à n'importe quel destinataire ; sinon repli sur Resend (test@resend.dev), qui ne peut
     // livrer qu'à l'adresse du compte Resend lui-même.
     try {
-      if (gmailTransporter) {
-        await gmailTransporter.sendMail({
-          from: 'Guidéon <' + process.env.EMAIL_USER + '>',
+      if (EMAIL_USER && EMAIL_PASS) {
+        await sendViaGmailSmtp({
+          from: 'Guidéon <' + EMAIL_USER + '>',
           to: email,
           subject: '✅ Votre réclamation RGPD a été reçue - ' + complaintId,
           html: userEmailHtml

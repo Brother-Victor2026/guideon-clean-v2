@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.435",
-  "last_update": "11/12/2026 11:06:07",
+  "current_version": "1.0.436",
+  "last_update": "11/12/2026 11:15:00",
   "history": [
+    {
+      "version": "1.0.436",
+      "date": "11/12/2026 11:15:00",
+      "type": "auto",
+      "changes": "Email RGPD utilisateur : connexion Gmail SMTP sur une IPv4 résolue directement (fix définitif ENETUNREACH) + alerte de confirmation garantie en plus de la bande verte"
+    },
     {
       "version": "1.0.435",
       "date": "11/12/2026 11:06:07",
