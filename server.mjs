@@ -1,14 +1,6 @@
 import dotenv from 'dotenv';
 dotenv.config({ path: '/data/data/com.termux/files/home/my-ai/.env' });
 
-import dns from 'dns';
-// Render ne route pas l'IPv6 sortant : par défaut, Node résout smtp.gmail.com (et tout hôte à la
-// fois A+AAAA) en essayant l'IPv6 en premier, ce qui échoue systématiquement (ENETUNREACH) avant
-// de retomber sur l'IPv4. Forcer l'ordre IPv4 d'abord au niveau DNS global corrige ça pour TOUTES
-// les connexions sortantes basées sur un nom d'hôte (y compris nodemailer), contrairement à l'option
-// `family` passée au transporteur seule, qui ne suffisait pas (ENETUNREACH encore observé en logs).
-dns.setDefaultResultOrder('ipv4first');
-
 import express from 'express';
 import compression from 'compression';
 import path from 'path';
@@ -17,7 +9,6 @@ import { createClient } from '@supabase/supabase-js';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import { Resend } from 'resend';
-import nodemailer from 'nodemailer';
 import multer from 'multer';
 import PDFDocument from 'pdfkit';
 import pdfParse from 'pdf-parse';
@@ -225,42 +216,18 @@ if (!process.env.RESEND_API_KEY) {
   console.log('⚠️ RESEND_API_KEY absente : aucun email de réclamation ne peut être envoyé');
 }
 
-// Envoi Gmail SMTP (compte dédié) : contrairement à test@resend.dev (qui ne peut délivrer qu'à
-// l'adresse du compte Resend lui-même, sans domaine vérifié), un vrai compte Gmail peut envoyer à
-// n'importe quel destinataire. Utilisé uniquement pour les emails de confirmation RGPD destinés
-// aux utilisateurs eux-mêmes.
-//
-// IMPORTANT : Render ne route pas l'IPv6 sortant, et smtp.gmail.com répond en IPv6 ET IPv4.
-// Deux tentatives précédentes ont échoué à forcer IPv4 de façon fiable (l'option `family` n'est
-// pas honorée par nodemailer pour ce type de connexion, et dns.setDefaultResultOrder('ipv4first')
-// n'a pas suffi non plus - ENETUNREACH persistant en logs malgré les deux). Solution définitive :
-// on résout nous-mêmes une adresse IPv4 de smtp.gmail.com via dns.resolve4 (qui retourne
-// explicitement des IPv4, sans ambiguïté) et on se connecte directement dessus, avec `servername`
-// pour que la vérification TLS du certificat reste correcte malgré la connexion par IP brute.
-const EMAIL_USER = process.env.EMAIL_USER;
-const EMAIL_PASS = process.env.EMAIL_PASS;
-if (!EMAIL_USER || !EMAIL_PASS) {
-  console.log('⚠️ EMAIL_USER/EMAIL_PASS absents : confirmation RGPD aux utilisateurs désactivée (repli sur Resend, limité)');
-}
-
-async function sendViaGmailSmtp(mailOptions) {
-  if (!EMAIL_USER || !EMAIL_PASS) throw new Error('EMAIL_USER/EMAIL_PASS absents');
-  let host = 'smtp.gmail.com';
-  try {
-    const addrs = await dns.promises.resolve4('smtp.gmail.com');
-    if (addrs && addrs.length) host = addrs[Math.floor(Math.random() * addrs.length)];
-  } catch (e) {
-    console.error('⚠️ Résolution IPv4 de smtp.gmail.com échouée, tentative via le nom d\'hôte:', e.message);
-  }
-  const transporter = nodemailer.createTransport({
-    host,
-    port: 465,
-    secure: true,
-    tls: { servername: 'smtp.gmail.com' }, // SNI/vérif. certificat correcte malgré la connexion par IP
-    auth: { user: EMAIL_USER, pass: EMAIL_PASS }
-  });
-  return transporter.sendMail(mailOptions);
-}
+// ABANDONNÉ (11/12/2026) : tentative d'envoi des confirmations RGPD via Gmail SMTP (nodemailer),
+// pour contourner la limite du domaine test de Resend (qui ne peut délivrer qu'à l'adresse du
+// compte Resend lui-même). Confirmé par les logs Render ET par la documentation officielle de
+// Render (https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports) :
+// les services web GRATUITS de Render bloquent tout le trafic sortant vers les ports SMTP
+// (25, 465, 587), quelle que soit la méthode utilisée pour s'y connecter (nom d'hôte ou IP
+// directe). Ce service ("guideon", plan free) ne peut donc JAMAIS envoyer d'email via SMTP tant
+// qu'il reste sur ce plan - ce n'est pas un bug de code, aucune option nodemailer/DNS ne peut le
+// contourner. Les 3 tentatives précédentes (family:4, dns.setDefaultResultOrder, connexion IP
+// directe) échouaient donc toutes par construction, la dernière bloquant même chaque réclamation
+// pendant 2 minutes entières (timeout de connexion SMTP) avant de répondre à l'utilisateur.
+// Solution : repli sur Resend (HTTPS, non concerné par ce blocage) ci-dessous.
 
 // Suppression automatique des conversations inactives depuis 30 jours (messages + conversation).
 // Ignore les comptes qui ont decoche la case de suppression et les conversations epinglees.
@@ -5621,25 +5588,17 @@ app.post('/api/send-complaint-email', async (req, res) => {
     }
     
     // Envoyer confirmation à l'utilisateur (ne doit jamais bloquer l'enregistrement de la
-    // réclamation). Via Gmail SMTP (sendViaGmailSmtp) quand disponible, pour pouvoir livrer
-    // à n'importe quel destinataire ; sinon repli sur Resend (test@resend.dev), qui ne peut
-    // livrer qu'à l'adresse du compte Resend lui-même.
+    // réclamation). Via Resend (HTTPS - voir commentaire plus haut sur l'abandon de Gmail SMTP,
+    // bloqué par Render sur le plan gratuit). LIMITE CONNUE : test@resend.dev ne peut délivrer
+    // qu'à l'adresse du compte Resend lui-même tant que le domaine guideon.ai n'est pas vérifié
+    // sur Resend - donc cet email n'arrive pour l'instant que si `email` est cette adresse-là.
     try {
-      if (EMAIL_USER && EMAIL_PASS) {
-        await sendViaGmailSmtp({
-          from: 'Guidéon <' + EMAIL_USER + '>',
-          to: email,
-          subject: '✅ Votre réclamation RGPD a été reçue - ' + complaintId,
-          html: userEmailHtml
-        });
-      } else {
-        await resend.emails.send({
-          from: 'Guidéon Labs <test@resend.dev>',
-          to: email,
-          subject: '✅ Votre réclamation RGPD a été reçue - ' + complaintId,
-          html: userEmailHtml
-        });
-      }
+      await resend.emails.send({
+        from: 'Guidéon Labs <test@resend.dev>',
+        to: email,
+        subject: '✅ Votre réclamation RGPD a été reçue - ' + complaintId,
+        html: userEmailHtml
+      });
     } catch(emailErr) {
       console.error('❌ Erreur email confirmation utilisateur:', emailErr.message);
     }

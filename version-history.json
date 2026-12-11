@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.436",
-  "last_update": "11/12/2026 11:15:00",
+  "current_version": "1.0.437",
+  "last_update": "11/12/2026 20:53:49",
   "history": [
+    {
+      "version": "1.0.437",
+      "date": "11/12/2026 20:53:49",
+      "type": "auto",
+      "changes": "Retire l'envoi Gmail SMTP (impossible sur Render plan gratuit) et revient à Resend seul"
+    },
     {
       "version": "1.0.436",
       "date": "11/12/2026 11:15:00",
