@@ -5621,7 +5621,21 @@ app.post('/api/send-complaint-email', async (req, res) => {
     }
     
     console.log('✓ Réclamation RGPD:', complaintId, '|', name, '|', email);
-    res.json({ success: true, complaintId: complaintId, message: 'Réclamation enregistrée' });
+    // userConfirmationText : copie en texte brut du contenu de l'email de confirmation, renvoyée
+    // au frontend pour affichage dans l'alerte de succès. Nécessaire car cet email n'arrive pas
+    // forcément (test@resend.dev ne délivre qu'à l'adresse du compte Resend tant que guideon.ai
+    // n'est pas vérifié) - l'utilisateur doit donc voir cette confirmation dans l'app elle-même.
+    const userConfirmationText = 'Réclamation reçue - Guidéon\n\n' +
+      'Bonjour ' + name + ',\n' +
+      'Nous avons bien reçu votre réclamation RGPD.\n\n' +
+      'Référence: ' + complaintId + '\n' +
+      'Date de réception: ' + submittedDate + '\n\n' +
+      'Prochaines étapes:\n' +
+      '- Nous examinerons votre demande dans les 24h\n' +
+      '- Réponse complète sous 30 jours (conformité RGPD Article 12)\n' +
+      '- Nous vous contactons à l\'adresse: ' + email + '\n\n' +
+      'Besoin d\'aide ? Contactez: contact.homeguideon@gmail.com';
+    res.json({ success: true, complaintId: complaintId, message: 'Réclamation enregistrée', userConfirmationText: userConfirmationText });
     
   } catch(err) {
     console.error('✗ Erreur réclamation:', err.message);

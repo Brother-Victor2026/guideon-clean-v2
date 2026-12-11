@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.437",
-  "last_update": "11/12/2026 20:53:49",
+  "current_version": "1.0.438",
+  "last_update": "11/12/2026 21:02:28",
   "history": [
+    {
+      "version": "1.0.438",
+      "date": "11/12/2026 21:02:29",
+      "type": "auto",
+      "changes": "Affiche le message de confirmation complet dans l'alerte après envoi d'une réclamation RGPD"
+    },
     {
       "version": "1.0.437",
       "date": "11/12/2026 20:53:49",
