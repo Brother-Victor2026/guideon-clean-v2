@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.431",
-  "last_update": "10/12/2026 13:48:16",
+  "current_version": "1.0.432",
+  "last_update": "11/12/2026 01:48:38",
   "history": [
+    {
+      "version": "1.0.432",
+      "date": "11/12/2026 01:48:39",
+      "type": "auto",
+      "changes": "Change le délai annoncé de premier examen des réclamations RGPD : 3 jours -> 24h"
+    },
     {
       "version": "1.0.431",
       "date": "10/12/2026 13:48:16",

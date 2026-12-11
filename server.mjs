@@ -5544,7 +5544,7 @@ app.post('/api/send-complaint-email', async (req, res) => {
         
         <p style="margin-top:20px;"><strong>Prochaines étapes:</strong></p>
         <ul style="color:#9ca3af;">
-          <li>Nous examinerons votre demande dans les 3 jours</li>
+          <li>Nous examinerons votre demande dans les 24h</li>
           <li>Réponse complète sous 30 jours (conformité RGPD Article 12)</li>
           <li>Nous vous contactons à l'adresse: ${email}</li>
         </ul>
