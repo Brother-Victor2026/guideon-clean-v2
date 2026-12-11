@@ -1,6 +1,14 @@
 import dotenv from 'dotenv';
 dotenv.config({ path: '/data/data/com.termux/files/home/my-ai/.env' });
 
+import dns from 'dns';
+// Render ne route pas l'IPv6 sortant : par défaut, Node résout smtp.gmail.com (et tout hôte à la
+// fois A+AAAA) en essayant l'IPv6 en premier, ce qui échoue systématiquement (ENETUNREACH) avant
+// de retomber sur l'IPv4. Forcer l'ordre IPv4 d'abord au niveau DNS global corrige ça pour TOUTES
+// les connexions sortantes basées sur un nom d'hôte (y compris nodemailer), contrairement à l'option
+// `family` passée au transporteur seule, qui ne suffisait pas (ENETUNREACH encore observé en logs).
+dns.setDefaultResultOrder('ipv4first');
+
 import express from 'express';
 import compression from 'compression';
 import path from 'path';

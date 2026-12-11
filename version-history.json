@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.434",
-  "last_update": "11/12/2026 10:53:29",
+  "current_version": "1.0.435",
+  "last_update": "11/12/2026 11:06:07",
   "history": [
+    {
+      "version": "1.0.435",
+      "date": "11/12/2026 11:06:07",
+      "type": "auto",
+      "changes": "Corrige réellement l'échec IPv6 vers Gmail SMTP (dns.setDefaultResultOrder)"
+    },
     {
       "version": "1.0.434",
       "date": "11/12/2026 10:53:29",
