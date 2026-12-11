@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.432",
-  "last_update": "11/12/2026 01:48:38",
+  "current_version": "1.0.433",
+  "last_update": "11/12/2026 06:13:33",
   "history": [
+    {
+      "version": "1.0.433",
+      "date": "11/12/2026 06:13:33",
+      "type": "auto",
+      "changes": "Envoie la confirmation RGPD aux utilisateurs via Gmail SMTP (nodemailer) plutôt que le domaine test de Resend"
+    },
     {
       "version": "1.0.432",
       "date": "11/12/2026 01:48:39",

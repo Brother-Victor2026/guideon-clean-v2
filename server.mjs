@@ -9,6 +9,7 @@ import { createClient } from '@supabase/supabase-js';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import { Resend } from 'resend';
+import nodemailer from 'nodemailer';
 import multer from 'multer';
 import PDFDocument from 'pdfkit';
 import pdfParse from 'pdf-parse';
@@ -214,6 +215,20 @@ app.use(express.static(path.join(__dirname, 'public')));
 const resend = new Resend(process.env.RESEND_API_KEY);
 if (!process.env.RESEND_API_KEY) {
   console.log('⚠️ RESEND_API_KEY absente : aucun email de réclamation ne peut être envoyé');
+}
+
+// Transporteur Gmail SMTP (compte dédié) : contrairement à test@resend.dev (qui ne peut
+// délivrer qu'à l'adresse du compte Resend lui-même, sans domaine vérifié), un vrai compte
+// Gmail peut envoyer à n'importe quel destinataire. Utilisé uniquement pour les emails de
+// confirmation RGPD destinés aux utilisateurs eux-mêmes.
+const gmailTransporter = (process.env.EMAIL_USER && process.env.EMAIL_PASS)
+  ? nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS }
+    })
+  : null;
+if (!gmailTransporter) {
+  console.log('⚠️ EMAIL_USER/EMAIL_PASS absents : confirmation RGPD aux utilisateurs désactivée (repli sur Resend, limité)');
 }
 
 // Suppression automatique des conversations inactives depuis 30 jours (messages + conversation).
@@ -5575,15 +5590,25 @@ app.post('/api/send-complaint-email', async (req, res) => {
     }
     
     // Envoyer confirmation à l'utilisateur (ne doit jamais bloquer l'enregistrement de la
-    // réclamation : sans domaine vérifié sur le compte Resend, test@resend.dev ne peut délivrer
-    // qu'à l'adresse du compte Resend lui-même, donc cet envoi échoue pour tout autre utilisateur)
+    // réclamation). Via Gmail SMTP (gmailTransporter) quand disponible, pour pouvoir livrer
+    // à n'importe quel destinataire ; sinon repli sur Resend (test@resend.dev), qui ne peut
+    // livrer qu'à l'adresse du compte Resend lui-même.
     try {
-      await resend.emails.send({
-        from: 'Guidéon Labs <test@resend.dev>',
-        to: email,
-        subject: '✅ Votre réclamation RGPD a été reçue - ' + complaintId,
-        html: userEmailHtml
-      });
+      if (gmailTransporter) {
+        await gmailTransporter.sendMail({
+          from: 'Guidéon <' + process.env.EMAIL_USER + '>',
+          to: email,
+          subject: '✅ Votre réclamation RGPD a été reçue - ' + complaintId,
+          html: userEmailHtml
+        });
+      } else {
+        await resend.emails.send({
+          from: 'Guidéon Labs <test@resend.dev>',
+          to: email,
+          subject: '✅ Votre réclamation RGPD a été reçue - ' + complaintId,
+          html: userEmailHtml
+        });
+      }
     } catch(emailErr) {
       console.error('❌ Erreur email confirmation utilisateur:', emailErr.message);
     }
