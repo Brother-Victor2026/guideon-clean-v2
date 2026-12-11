@@ -223,7 +223,10 @@ if (!process.env.RESEND_API_KEY) {
 // confirmation RGPD destinés aux utilisateurs eux-mêmes.
 const gmailTransporter = (process.env.EMAIL_USER && process.env.EMAIL_PASS)
   ? nodemailer.createTransport({
-      service: 'gmail',
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      family: 4, // Force IPv4 : Render ne route pas l'IPv6 de smtp.gmail.com (ENETUNREACH observé en logs)
       auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS }
     })
   : null;

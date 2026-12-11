@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.433",
-  "last_update": "11/12/2026 06:13:33",
+  "current_version": "1.0.434",
+  "last_update": "11/12/2026 10:53:29",
   "history": [
+    {
+      "version": "1.0.434",
+      "date": "11/12/2026 10:53:29",
+      "type": "auto",
+      "changes": "Corrige l'email de confirmation RGPD (force IPv4 pour Gmail SMTP), déplace la bande de confirmation visible après le bouton Envoyer, exige l'email dans la description pour la réclamation d'accès Gmail, et rend l'email de contact cliquable dans le modal Confidentialité"
+    },
     {
       "version": "1.0.433",
       "date": "11/12/2026 06:13:33",
