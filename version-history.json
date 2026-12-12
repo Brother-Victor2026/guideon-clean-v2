@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.440",
-  "last_update": "12/12/2026 11:03:21",
+  "current_version": "1.0.441",
+  "last_update": "12/12/2026 14:54:50",
   "history": [
+    {
+      "version": "1.0.441",
+      "date": "12/12/2026 14:54:50",
+      "type": "auto",
+      "changes": "Affiche un avertissement temporaire dans l'outil Python (bac à sable E2B en panne/bloqué)"
+    },
     {
       "version": "1.0.440",
       "date": "12/12/2026 11:03:21",
