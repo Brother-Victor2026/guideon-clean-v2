@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.441",
-  "last_update": "12/12/2026 14:54:50",
+  "current_version": "1.0.442",
+  "last_update": "12/12/2026 15:02:57",
   "history": [
+    {
+      "version": "1.0.442",
+      "date": "12/12/2026 15:02:57",
+      "type": "auto",
+      "changes": "Reformule le message d'avertissement de l'outil Python (vouvoiement + FR/EN)"
+    },
     {
       "version": "1.0.441",
       "date": "12/12/2026 14:54:50",
