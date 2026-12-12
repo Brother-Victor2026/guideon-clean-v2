@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.445",
-  "last_update": "12/12/2026 20:04:48",
+  "current_version": "1.0.446",
+  "last_update": "12/12/2026 20:30:46",
   "history": [
+    {
+      "version": "1.0.446",
+      "date": "12/12/2026 20:30:46",
+      "type": "auto",
+      "changes": "Gmail function-calling reel dans le chat + correction du chemin de menu (IA avancee, pas menu +) + auto-extraction photo documents"
+    },
     {
       "version": "1.0.445",
       "date": "12/12/2026 20:04:48",
