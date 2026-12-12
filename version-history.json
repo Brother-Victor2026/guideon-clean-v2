@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.439",
-  "last_update": "12/12/2026 10:40:24",
+  "current_version": "1.0.440",
+  "last_update": "12/12/2026 11:03:21",
   "history": [
+    {
+      "version": "1.0.440",
+      "date": "12/12/2026 11:03:21",
+      "type": "auto",
+      "changes": "Améliore le diagnostic de l'erreur 403 E2B (exécution Python)"
+    },
     {
       "version": "1.0.439",
       "date": "12/12/2026 10:40:24",

@@ -7780,10 +7780,26 @@ app.post('/api/execute-python', async (req, res) => {
     });
   } catch (e) {
     const timedOut = e && e.message === 'GUIDEON_TIMEOUT';
-    // 09/12/2026 : log de diagnostic temporaire - le message "403 Forbidden" seul ne dit pas si c'est
-    // la cle E2B qui est invalide, expiree, sans credit, ou une autre cause. On logue l'objet erreur
-    // complet (pas seulement .message) pour voir le detail reel renvoye par le SDK E2B au prochain test.
-    console.error('ERREUR /api/execute-python:', e.message, '| detail complet:', e);
+    // 09/12/2026 puis 12/12/2026 : log de diagnostic. Premiere version (09/12) ne loguait que le
+    // message, qui ne dit pas si la cle E2B est invalide, expiree, sans credit, ou une autre cause.
+    // Tentative de corriger (console.error(..., e)) n'a rien apporte de plus en pratique (logs du
+    // 09/12 confirmes : juste "SandboxError: 403 Forbidden" repete, sans detail) - probablement parce
+    // que la classe d'erreur du SDK E2B n'expose pas ses champs via l'inspection par defaut de
+    // console.error. Version robuste : extraction manuelle de tous les champs usuels (status, code,
+    // body, response, cause) + JSON.stringify avec getOwnPropertyNames pour capturer tout champ propre
+    // a l'objet, qu'on ne devine pas a l'avance.
+    let diag;
+    try {
+      diag = JSON.stringify(e, Object.getOwnPropertyNames(e));
+    } catch (stringifyErr) {
+      diag = '(non serialisable: ' + stringifyErr.message + ')';
+    }
+    console.error('ERREUR /api/execute-python:', e.message,
+      '| name:', e.name,
+      '| status:', e.status || e.statusCode || e.response?.status,
+      '| body:', e.body || e.response?.data,
+      '| cause:', e.cause,
+      '| toutes proprietes:', diag);
     res.status(timedOut ? 504 : 500).json({ error: timedOut ? 'Délai dépassé (30 secondes maximum), exécution interrompue.' : (e.message || "Erreur lors de l'exécution") });
   } finally {
     if (sbx) { try { await sbx.kill(); } catch (killErr) { console.error('Erreur fermeture sandbox E2B:', killErr.message); } }
