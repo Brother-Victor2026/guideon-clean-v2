@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.443",
-  "last_update": "12/12/2026 15:07:59",
+  "current_version": "1.0.444",
+  "last_update": "12/12/2026 20:02:43",
   "history": [
+    {
+      "version": "1.0.444",
+      "date": "12/12/2026 20:02:43",
+      "type": "auto",
+      "changes": "Corrige le texte d'aide obsolète de l'outil \"Mes documents\" (annonçait encore une recherche par mots-clés seule)"
+    },
     {
       "version": "1.0.443",
       "date": "12/12/2026 15:07:59",
