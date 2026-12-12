@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.444",
-  "last_update": "12/12/2026 20:02:43",
+  "current_version": "1.0.445",
+  "last_update": "12/12/2026 20:04:48",
   "history": [
+    {
+      "version": "1.0.445",
+      "date": "12/12/2026 20:04:48",
+      "type": "auto",
+      "changes": "Le chat sait désormais rediriger vers Gmail/Document/Mes documents au lieu de prétendre ne pas pouvoir le faire"
+    },
     {
       "version": "1.0.444",
       "date": "12/12/2026 20:02:43",
