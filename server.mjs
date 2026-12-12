@@ -54,6 +54,48 @@ async function callGeminiFallback(messages, temperature) {
     return null;
   }
 }
+// 12/12/2026 : embeddings vectoriels pour la base de connaissances personnelle (voir user_documents
+// plus bas), via l'API native Gemini (models.embedContent) - endpoint et forme de requete/reponse
+// verifies sur la documentation officielle (ai.google.dev/api/embeddings), distincts de l'endpoint
+// compatible OpenAI utilise pour le chat (callGeminiFallback ci-dessus). Meme cle GEMINI_API_KEY,
+// meme projet gratuit - aucune configuration ni compte supplementaire necessaire. Dimension reduite a
+// 768 (une des 3 valeurs recommandees par Google avec 1536/3072, la plus legere a stocker/comparer vu
+// le nombre restreint de documents par utilisateur). Entree tronquee a ~6000 caracteres (~1500 tokens,
+// sous la limite de 2048 tokens/requete du modele) : limite honnetement documentee, un document plus
+// long garde un embedding representatif de son debut plutot qu'un echec total.
+async function getDocumentEmbedding(text) {
+  if (!GEMINI_API_KEY) return null;
+  const truncated = String(text || '').slice(0, 6000);
+  if (!truncated.trim()) return null;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent', {
+      method: 'POST',
+      headers: { 'x-goog-api-key': GEMINI_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'models/gemini-embedding-001',
+        content: { parts: [{ text: truncated }] },
+        embedContentConfig: { outputDimensionality: 768 }
+      })
+    });
+    if (!r.ok) { console.error('getDocumentEmbedding: reponse non-ok', r.status, await r.text()); return null; }
+    const data = await r.json();
+    const values = data?.embedding?.values;
+    return Array.isArray(values) && values.length === 768 ? values : null;
+  } catch (e) {
+    console.error('getDocumentEmbedding error:', e.message);
+    return null;
+  }
+}
+// Similarite cosinus entre 2 vecteurs de meme dimension - utilisee cote serveur (pas de pgvector <=>
+// ici : la recherche se fait sur au plus 20 documents deja charges en memoire pour CET utilisateur,
+// inutile d'ajouter une fonction SQL/RPC pour un si petit volume par utilisateur).
+function cosineSimilarity(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return -1;
+  let dot = 0, normA = 0, normB = 0;
+  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; normA += a[i] * a[i]; normB += b[i] * b[i]; }
+  if (normA === 0 || normB === 0) return -1;
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_KEY;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -1623,30 +1665,53 @@ try {
   }
 } catch (e) { console.error('Faits fiables - calcul:', e.message); }
 try {
-  // Base de connaissances personnelle (idee 1, 28-29/11/2026, demande de Victor) : si l'utilisateur
-  // fait explicitement reference a un document qu'il a deja envoye ("mon document", "mon cours",
-  // "mon contrat", "dans mon fichier", etc.), on cherche le document le plus pertinent dans
-  // user_documents (recherche simple par mots-cles, pas d'embeddings vectoriels disponibles sans
-  // service payant) et on injecte son contenu comme contexte fiable. Declenchement heuristique
-  // strict (comme le reste de cette section) pour eviter un appel Supabase a chaque message.
+  // Base de connaissances personnelle (idee 1, 28-29/11/2026, demande de Victor ; recherche
+  // semantique ajoutee le 12/12/2026) : si l'utilisateur fait explicitement reference a un document
+  // qu'il a deja envoye ("mon document", "mon cours", "mon contrat", "dans mon fichier", etc.), on
+  // cherche le document le plus pertinent dans user_documents et on injecte son contenu comme
+  // contexte fiable. Declenchement heuristique strict (comme le reste de cette section) pour eviter
+  // un appel Supabase a chaque message.
   const docTriggerRe = /\bmon\s+(document|cours|contrat|fichier|texte|devoir|pdf|resume|résumé)\b|\bdans\s+mon\s+(document|cours|contrat|fichier|texte|devoir|pdf)\b|\bd['’]apr[eè]s\s+mon\b/i;
   if (docTriggerRe.test(String(message || ''))) {
     const { data: userDocs } = await sbAdmin.from('user_documents')
-      .select('id,title,content').eq('user_id', String(userId)).order('created_at', { ascending: false }).limit(20);
+      .select('id,title,content,embedding').eq('user_id', String(userId)).order('created_at', { ascending: false }).limit(20);
     if (Array.isArray(userDocs) && userDocs.length > 0) {
-      // Classement simple par nombre de mots du message (hors mots vides courants) retrouves dans
-      // chaque document - pas une vraie recherche semantique, mais suffisant pour un petit nombre
-      // de documents par utilisateur et honnete sur ses limites (pas de comprehension du sens).
-      const stopWords = new Set(['mon','ma','mes','le','la','les','de','du','des','un','une','et','dans','sur','pour','avec','que','qui','ce','cette','document','cours','contrat','fichier','texte','devoir','pdf','resume','résumé']);
-      const queryWords = String(message || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !stopWords.has(w));
-      let best = null, bestScore = 0;
-      for (const d of userDocs) {
-        const contentLower = String(d.content || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-        let score = 0;
-        for (const w of queryWords) { if (contentLower.includes(w)) score++; }
-        if (score > bestScore) { bestScore = score; best = d; }
+      let best = null;
+      // Recherche semantique en priorite (voir getDocumentEmbedding/cosineSimilarity plus haut) :
+      // utilisee seulement si au moins un document a deja un embedding (calcule a sa creation) ET que
+      // le calcul de l'embedding de la question reussit. Seuil de similarite cosinus (0.3, empirique) :
+      // contrairement au score par mots-cles ci-dessous (toujours >= 0), une similarite cosinus n'est
+      // quasiment jamais exactement nulle meme entre textes sans rapport - sans seuil, on injecterait
+      // toujours "le moins mauvais" document meme quand aucun n'est pertinent.
+      const docsWithEmbedding = userDocs.filter(d => Array.isArray(d.embedding) && d.embedding.length === 768);
+      if (docsWithEmbedding.length > 0) {
+        const queryEmbedding = await getDocumentEmbedding(String(message || ''));
+        if (queryEmbedding) {
+          let bestSim = 0.3;
+          for (const d of docsWithEmbedding) {
+            const sim = cosineSimilarity(queryEmbedding, d.embedding);
+            if (sim > bestSim) { bestSim = sim; best = d; }
+          }
+        }
       }
-      if (best && bestScore > 0) {
+      // Repli par mots-cles (methode d'origine, 28-29/11/2026) : utilise si aucun document n'a encore
+      // d'embedding (cree avant cette fonctionnalite, ou echec Gemini silencieux a la creation), si le
+      // calcul de l'embedding de la question a echoue, ou si aucun document n'a franchi le seuil
+      // ci-dessus - pas une vraie recherche semantique, mais suffisant en dernier recours et honnete
+      // sur ses limites (pas de comprehension du sens).
+      if (!best) {
+        const stopWords = new Set(['mon','ma','mes','le','la','les','de','du','des','un','une','et','dans','sur','pour','avec','que','qui','ce','cette','document','cours','contrat','fichier','texte','devoir','pdf','resume','résumé']);
+        const queryWords = String(message || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !stopWords.has(w));
+        let bestScore = 0;
+        for (const d of userDocs) {
+          const contentLower = String(d.content || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+          let score = 0;
+          for (const w of queryWords) { if (contentLower.includes(w)) score++; }
+          if (score > bestScore) { bestScore = score; best = d; }
+        }
+        if (bestScore === 0) best = null;
+      }
+      if (best) {
         factsContext += `\n\nDOCUMENT PERSONNEL DE L'UTILISATEUR (titre : "${best.title}") - base-toi sur cet extrait pour repondre si la question s'y rapporte, et dis clairement si la reponse ne s'y trouve pas plutot que d'inventer :\n"""${String(best.content).slice(0, 3000)}"""`;
       }
     }
@@ -6815,6 +6880,15 @@ app.post('/api/documents', async (req, res) => {
     const { data, error } = await sbAdmin.from('user_documents').insert({ user_id: String(user.id), title, content }).select('id,title,created_at').single();
     if (error) throw error;
     res.json({ ok: true, document: data });
+    // Calcul de l'embedding en arriere-plan (voir getDocumentEmbedding plus haut) : la sauvegarde du
+    // document n'attend jamais ce calcul, la recherche semantique devient juste disponible des qu'il
+    // est pret. Si Gemini echoue (quota, reseau...), le document reste utilisable via le repli par
+    // mots-cles existant (voir /api/chat) - echec non bloquant, jamais remonte a l'utilisateur.
+    getDocumentEmbedding(title + '\n' + content).then(async (embedding) => {
+      if (!embedding) return;
+      try { await sbAdmin.from('user_documents').update({ embedding }).eq('id', data.id); }
+      catch (embErr) { console.error('Erreur enregistrement embedding document:', embErr.message); }
+    }).catch(embErr => console.error('Erreur calcul embedding document:', embErr.message));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

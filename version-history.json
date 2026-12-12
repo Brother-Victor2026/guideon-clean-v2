@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.442",
-  "last_update": "12/12/2026 15:02:57",
+  "current_version": "1.0.443",
+  "last_update": "12/12/2026 15:07:59",
   "history": [
+    {
+      "version": "1.0.443",
+      "date": "12/12/2026 15:07:59",
+      "type": "auto",
+      "changes": "Ajoute la recherche sémantique (embeddings) à la base de documents personnels"
+    },
     {
       "version": "1.0.442",
       "date": "12/12/2026 15:02:57",
