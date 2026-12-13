@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.446",
-  "last_update": "12/12/2026 20:30:46",
+  "current_version": "1.0.447",
+  "last_update": "13/12/2026 01:00:55",
   "history": [
+    {
+      "version": "1.0.447",
+      "date": "13/12/2026 01:00:55",
+      "type": "auto",
+      "changes": "Corrige une recherche web parasite quand l'utilisateur demande le contenu de son document/ses emails"
+    },
     {
       "version": "1.0.446",
       "date": "12/12/2026 20:30:46",

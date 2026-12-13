@@ -284,6 +284,23 @@ function isSearchQuery(message) {
   return false;
 }
 
+// Bug signale par Victor le 13/12/2026 : demander "qu'est-ce qui est dit sur mon document" (ou "lis
+// mes emails") declenchait AUSSI une recherche web (a cause de mots comme "qui est" dans
+// isSearchQuery), en plus de l'injection du contexte document/Gmail reel - Guideon affichait alors
+// des resultats hors-sujet (ex: Google News) avant de parler du document. Ces regex reprennent EXACTEMENT
+// docTriggerRe et gmailTriggerRe (definis plus bas, pres de l'injection de contexte) pour detecter en
+// amont qu'il s'agit d'une question sur les donnees personnelles de l'utilisateur (document ou email),
+// et non d'un besoin d'information generale sur le web.
+function isPersonalContextQuery(message) {
+  const raw = String(message || '');
+  const docTriggerRe = /\bmon\s+(document|cours|contrat|fichier|texte|devoir|pdf|resume|résumé)\b|\bdans\s+mon\s+(document|cours|contrat|fichier|texte|devoir|pdf)\b|\bd['’]apr[eè]s\s+mon\b/i;
+  if (docTriggerRe.test(raw)) return true;
+  const flat = raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const gmailTriggerRe = /\b(mes?\s+mails?|mes?\s+e-?mails?|ma\s+boite\s+mail|ma\s+boite\s+de\s+reception|mon\s+gmail|mes?\s+courriels?)\b/i;
+  if (gmailTriggerRe.test(flat)) return true;
+  return false;
+}
+
 function getQuotaResetTime(displayTimeZone = 'Africa/Porto-Novo') {
   const now = new Date();
   const ptFormatter = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -1552,6 +1569,10 @@ app.post('/api/chat', async (req, res) => {
         console.error('Erreur recherche approfondie:', e.message);
         searchContextText = "\n\nRedige une reponse tres detaillee et approfondie a partir de tes propres connaissances.";
       }
+    } else if (isPersonalContextQuery(message)) {
+      // Rien a faire ici : le bloc plus bas (documents personnels / Gmail) injectera le vrai contexte
+      // dans factsContext si pertinent. Pas de recherche web pour une question sur les donnees
+      // personnelles de l'utilisateur (son document, ses emails) - voir commentaire ci-dessus.
     } else if (isSearchQuery(message)) {
       res.write(`data: ${JSON.stringify({ reasoning: "Recherche web en cours...\n" })}\n\n`);
       try {
