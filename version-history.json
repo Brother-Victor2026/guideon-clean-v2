@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.454",
-  "last_update": "13/12/2026 20:51:50",
+  "current_version": "1.0.455",
+  "last_update": "13/12/2026 21:00:23",
   "history": [
+    {
+      "version": "1.0.455",
+      "date": "13/12/2026 21:00:23",
+      "type": "auto",
+      "changes": "Corrige une erreur de navigation dans le prompt systeme : 'Outils'/'Plus d'outils' ne sont pas dans le menu '+'"
+    },
     {
       "version": "1.0.454",
       "date": "13/12/2026 20:51:50",
