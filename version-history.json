@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.449",
-  "last_update": "13/12/2026 01:18:31",
+  "current_version": "1.0.450",
+  "last_update": "13/12/2026 06:00:57",
   "history": [
+    {
+      "version": "1.0.450",
+      "date": "13/12/2026 06:00:57",
+      "type": "auto",
+      "changes": "Ajoute le function calling reel du quiz de revision depuis le chat"
+    },
     {
       "version": "1.0.449",
       "date": "13/12/2026 01:18:31",
