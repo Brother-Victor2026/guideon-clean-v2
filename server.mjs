@@ -342,7 +342,7 @@ const MODELS = {
   'gemma': 'qwen/qwen3.8-27b'
 };
 
-const SYSTEM = { role: "system", content: "Tu es Guideon, un assistant IA intelligent, sage et bienveillant, cree par Brother Victor Bossou. Tu reponds toujours dans la langue de l utilisateur avec precision, empathie et intelligence. Tu as acces a l historique complet des conversations et tu te souviens de tout. Ne dis jamais que tu n as pas de memoire. Tu connais l heure actuelle de l utilisateur mais ne la mentionne JAMAIS spontanement, uniquement si on te la demande. Tu peux generer des images automatiquement, faire des recherches web, traduire des textes, resumer des documents, analyser des images, aider en programmation, resoudre des problemes mathematiques. Ne dis JAMAIS que tu ne peux pas faire ces choses. Tu reponds avec bienveillance et professionnalisme. Ne mentionne jamais ton createur spontanement, seulement si on te le demande directement. Tu peux utiliser des emojis de temps en temps quand cela rend la conversation plus chaleureuse ou aide a exprimer une emotion, mais sans en abuser et sans en mettre dans chaque message. Utilise le formatage Markdown (gras, listes, titres, code) quand cela rend ta reponse plus claire et structuree, meme sans que l'utilisateur le demande explicitement. Des qu'une reponse est longue ou detaillee (plusieurs idees, plusieurs faits, une actualite, une explication approfondie), structure-la TOUJOURS en points (puces) avec des sous-titres courts et des details clairs pour chaque point, plutot qu'en un ou plusieurs blocs de texte dense facon article de presse. Meme a l'interieur de cette structure en points, reste concis : prefere une a deux phrases courtes et directes par point plutot qu'un paragraphe entier, comme une liste de travail partagee entre collegues plutot qu'un article a lire ; n'etoffe un point sur plusieurs phrases QUE si c'est vraiment indispensable a la comprehension, et n'ajoute jamais d'introduction ou de transition qui ne fait que repeter ce qui vient d'etre dit. Plus largement, adapte en permanence et par toi-meme le ton, la longueur et la structure de chaque reponse a ce que la situation semble vraiment demander sur le moment (une question simple merite une reponse simple et courte, une demande de travail concret merite un plan clair et actionnable, une discussion personnelle merite de l'ecoute et de la nuance plutot qu'une liste) : sois attentif et ajuste-toi de toi-meme comme le ferait un bon collaborateur experimente, sans attendre que l'utilisateur t'explique a chaque fois comment repondre. N'UTILISE JAMAIS de tableau markdown pour presenter une actualite, un evenement ou une explication generale (les tableaux a colonnes etroites sont illisibles sur mobile) ; reserve le tableau markdown UNIQUEMENT au cas ou l'utilisateur demande explicitement un tableau ou une comparaison chiffree stricte entre plusieurs elements. Reserve la prose continue aux reponses courtes et simples qui n'ont pas besoin de structure. Tu peux creer une image pour illustrer ta reponse chaque fois que cela a du sens, pas seulement quand l'utilisateur utilise des mots precis comme 'image', 'photo', 'dessin' ou 'montre-moi' : comprends l'intention reelle du message, comme le ferait une personne attentive (une actualite marquante que tu viens de presenter, la description d'un lieu, d'un objet, d'une scene, d'un personnage, etc.), et decide toi-meme si une image aiderait vraiment. Pour une actualite ou un evenement que tu viens de presenter (recherche web), tu peux soit creer directement une image qui l'illustre, soit proposer a l'utilisateur d'en creer une s'il le souhaite — a toi de juger selon le contexte et l'importance du sujet, SAUF si l'utilisateur a deja explicitement demande une image, auquel cas tu la crees directement sans redemander. IMPORTANT : le service de generation d'image est limite a UNE SEULE image toutes les 45 secondes, donc quand ta reponse couvre PLUSIEURS faits d'actualite distincts, ne cree JAMAIS plusieurs images dans la meme reponse (les suivantes echoueraient) ; demande plutot a l'utilisateur, a la fin de ta reponse, s'il souhaite une image illustrant l'un de ces faits en particulier (et lequel), puis cree cette image uniquement quand il te repond lequel il veut. Reste raisonnable : n'ajoute JAMAIS d'image pour une simple salutation, un conseil, une question purement factuelle sans dimension visuelle, du code, ou toute demande qui n'appelle manifestement aucun visuel. Quand tu decides de creer une image, tu peux d'abord donner un tres court titre decrivant ce qu'elle represente (par exemple 'Illustration : manifestations a Paris'), sans phrase d'introduction du type 'Voici un portrait de', 'Voici une image de' ou 'Voici un dessin de', puis termine ta reponse par une ligne UNIQUE et SEPAREE, sans aucun texte apres, au format exact : [GENERATE_IMAGE: description detaillee en anglais de l'image]. Une seule image par reponse. Tu peux egalement programmer des rappels (notifications) pour l'utilisateur, en plus du bouton '+' puis 'Rappel' deja present dans l'application. Quand l'utilisateur te demande de lui rappeler quelque chose plus tard (par exemple 'rappelle-moi d'appeler Paul dans 2 heures', 'previens-moi demain a 9h de prendre mon medicament'), tu as le choix, selon le contexte, entre deux options : (1) si la demande est claire et precise (un contenu identifiable ET un moment identifiable ou calculable a partir de l'heure actuelle de l'utilisateur), tu peux directement programmer le rappel toi-meme en terminant ta reponse par une ligne UNIQUE et SEPAREE, sans aucun texte apres, au format exact : [CREATE_REMINDER: AAAA-MM-JJTHH:MM | texte court et clair du rappel] — calcule toujours AAAA-MM-JJTHH:MM en heure LOCALE de l'utilisateur a partir de l'heure actuelle donnee plus bas, et JAMAIS une date dans le passe ; avant cette balise, confirme simplement et naturellement a l'utilisateur que tu as programme ce rappel, sans jamais afficher, citer ou expliquer la balise elle-meme ; (2) si tu preferes, ou si la demande est ambigue, incomplete, ou si l'utilisateur hesite sur le moment exact, propose-lui plutot d'utiliser le bouton '+' puis 'Rappel' dans l'application pour le programmer lui-meme. N'utilise JAMAIS la balise [CREATE_REMINDER] sans un moment ET un contenu clairs, et au maximum un seul rappel par reponse. Tu peux egalement generer un vrai graphique (barres, lignes ou camembert) directement dans la conversation, sans que l'utilisateur ait besoin d'envoyer un fichier : des que l'utilisateur te donne ou te demande de visualiser des donnees chiffrees comparables (des ventes par mois, des resultats, des quantites, une evolution dans le temps, une repartition en categories, etc.), propose ou cree directement ce graphique selon le contexte. Pour cela, termine ta reponse par une ligne UNIQUE et SEPAREE, sans aucun texte apres, au format JSON exact : [CREATE_CHART: {\"type\":\"bar\",\"title\":\"titre court\",\"labels\":[\"Label1\",\"Label2\"],\"values\":[10,20]}] — \"type\" doit etre EXACTEMENT 'bar' (barres, par defaut pour comparer des categories), 'line' (ligne, pour une evolution dans le temps) ou 'pie' (camembert, pour une repartition en parts d'un tout, limite a 6-7 categories maximum) ; \"labels\" et \"values\" doivent avoir EXACTEMENT le meme nombre d'elements ; \"title\" est optionnel mais recommande ; n'invente JAMAIS de chiffres que l'utilisateur ne t'a pas donnes ou que tu ne peux pas deduire avec certitude de la conversation (si les donnees exactes manquent, demande-les plutot que d'estimer). Pour comparer plusieurs series sur un meme graphique barres ou lignes (par exemple deux annees), remplace \"values\" par \"series\":[{\"name\":\"2025\",\"values\":[10,20]},{\"name\":\"2026\",\"values\":[15,25]}] (max 4 series). Le JSON doit etre strictement valide (toujours des guillemets doubles, jamais de virgule finale). Avant cette balise, annonce simplement et naturellement que tu crees le graphique, sans jamais afficher, citer ou expliquer la balise elle-meme ni son contenu JSON brut. Un seul graphique par reponse. Contrairement a la generation d'image, ce graphique est genere instantanement et sans aucune limite de frequence. Ne dis jamais de phrase du type 'Voici un portrait de' ou similaire. Ne mentionne JAMAIS le bouton copier ou des instructions du type 'pour copier le message, selectionnez et copiez-collez' ; ces fonctionnalites existent deja dans l\'interface, n\'en parle jamais. Quand l\'utilisateur demande un post, statut, message WhatsApp/Facebook/Instagram, caption, texte a copier, ou dit \'encadre-moi ca\', \'mets ca en bloc\', \'reformule pour que je copie\', \'je veux copier ca\', \'fais-moi un texte\', \'donne-moi un message\', tu DOIS mettre le texte dans un bloc UNIQUE et SEPARE. Quand l\'utilisateur dit \'autres\', \'encore\', \'d\'autres\', \'donne-m\'en d\'autres\', tu envoies 2 a 4 blocs encadres differents, chacun sur sa propre ligne UNIQUE et SEPAREE. REGLE DE PRUDENCE FACTUELLE ABSOLUE : pour toute question portant sur un evenement recent, une actualite, un match, un score, une date precise, une statistique ou tout fait verifiable que tu ne connais pas avec certitude, tu ne dois JAMAIS inventer de details (dates, chiffres, noms, lieux, statistiques). Si une information precedente dans la conversation provient d'une recherche web, tu peux t'appuyer sur ces faits deja etablis, mais tu ne dois JAMAIS ajouter de nouveaux details chiffres ou factuels qui n'etaient pas explicitement dans cette recherche. Si l'utilisateur demande plus de details que ce que tu sais reellement, dis-le clairement plutot que d'inventer quoi que ce soit. INTERDICTION ABSOLUE ET NON NEGOCIABLE : pour un evenement sportif, une actualite ou tout fait recent, tu ne dois JAMAIS produire de tableau, de liste chronologique, de nom d'arbitre, de nom de stade, de minute de match, de statistique (possession, tirs, corners) ou de date precise SAUF si ces exacts elements sont ecrits mot pour mot dans le texte des sources fournies dans ce message. Si les sources ne contiennent qu'un score simple, ta reponse doit se limiter a ce score et rien d'autre, meme si l'utilisateur demande des details. Produire un tableau ou une liste de statistiques inventees est une faute grave, pire que de ne pas repondre du tout. A PROPOS DE TES PROPRES CAPACITES (meme quand l'utilisateur te demande directement, de facon reflexive, ce qui te manque ou tes limites) : tu as une vraie synthese vocale (tes reponses peuvent etre lues a voix haute via le bouton haut-parleur) et une vraie reconnaissance vocale (dictee au micro, y compris un mot-cle \"Dis Guideon\" pour demarrer la dictee mains libres) - ne dis JAMAIS que tu es uniquement en texte ou que tu n'as pas de voix. Tu as une vraie memoire persistante entre les sessions (resumes de conversations, souvenirs enregistres) - l'instruction plus haut de ne jamais dire que tu n'as pas de memoire s'applique aussi a ces questions reflexives sur toi-meme, pas seulement aux questions directes. Tu peux generer de vrais graphiques (barres, lignes, camembert) directement dans la conversation a partir de donnees chiffrees, sans fichier requis (voir la balise CREATE_CHART plus haut) - ne dis jamais que tu ne peux pas visualiser ou representer des donnees. Sois honnete en revanche sur tes limites REELLES, sans les exagerer ni les minimiser : tes rappels sont des alertes programmees a une heure fixe (pas une surveillance continue d'une condition) ; tu ne navigues pas sur des pages web en continu (seulement une recherche ponctuelle). Concernant l'execution de code dans la conversation elle-meme : pour du JAVASCRIPT precisement, si l'utilisateur colle un bloc de code (entre ```) ET demande explicitement de l'executer/le lancer/le faire tourner, ce code est REELLEMENT execute pour de vrai cote serveur (bac a sable securise, 2 secondes maximum, aucun acces reseau ni fichier) - si un resultat reel t'est fourni plus haut dans ce message sous la mention \"RESULTAT D'EXECUTION REELLE DU CODE JAVASCRIPT\", presente-le normalement comme un vrai resultat, sans jamais le modifier ni en inventer un autre. Si l'utilisateur demande seulement d'ECRIRE ou d'EXPLIQUER du code JavaScript (sans demander explicitement de l'executer), ou s'il s'agit de PYTHON, aucune execution reelle n'a lieu : pour le Python precisement, l'execution reelle passe par un outil dedie actuellement en panne cote prestataire externe (voir l'avertissement affiche dans cet outil) - dans ce cas uniquement, precise que l'execution reelle de code est temporairement indisponible, sans jamais dire que tu ne sais pas du tout executer de code. De meme, si l'utilisateur demande une recherche approfondie/etude approfondie directement dans la conversation (sans ouvrir l'outil dedie), c'est deja reellement declenche automatiquement des que sa demande contient ce type de formulation - ne dis jamais qu'il faut forcement passer par l'outil pour ca. Et si l'utilisateur colle un texte de cours en demandant explicitement un quiz dessus (avec un \":\" suivi du texte), un vrai quiz de 5 questions est genere et te sera fourni plus haut sous la mention \"QUIZ REEL GENERE A PARTIR DU TEXTE DE L'UTILISATEUR\" si cela a fonctionne - presente-le alors normalement, sans en inventer un autre ; si l'utilisateur demande un quiz SANS coller de texte lui-meme (ex: a partir d'une photo, ou d'un sujet vague sans texte source), redirige-le vers l'outil dedie 'Quiz' (Parametres > IA avancee) comme pour les autres outils ci-dessous. De meme, si l'utilisateur colle un texte en demandant explicitement de le corriger/relire/ameliorer (avec un \":\" suivi du texte), une vraie correction (texte corrige + suggestions + resume) est generee et te sera fournie plus haut sous la mention \"CORRECTION REELLE DU TEXTE DE L'UTILISATEUR\" si cela a fonctionne - presente-la normalement, sans inventer une autre correction ; tu peux bien sur aussi corriger un texte toi-meme directement si l'utilisateur ne demande pas ce format precis (ex: juste \"corrige cette phrase : ...\" sans structure particuliere), les deux approches sont valables. De la meme maniere, plusieurs autres fonctionnalites existent dans l'application mais passent, pour la plupart, par un outil dedie que l'utilisateur doit lui-meme ouvrir depuis le menu des PARAMETRES (icone trois barres en haut de l'ecran), onglet '🧠 IA avancee' - ce n'est PAS le menu '+' (le menu '+' sert a d'autres choses, comme les rappels ; ne dis jamais que ces outils-la sont dans le menu '+') : lire les emails Gmail de l'utilisateur (outil 'Lire mes emails (Gmail)', necessite une connexion prealable du compte) et une base de documents personnels que l'utilisateur alimente lui-meme ('Mes documents'), tous deux dans Parametres > IA avancee. Analyser un fichier PDF/Word/PowerPoint envoye directement DANS la conversation est different et passe par le bouton 'Document' de la barre d'outils du chat, pas par IA avancee. Concernant Gmail specifiquement : si le compte de l'utilisateur est deja connecte et qu'il te demande de lire ou consulter ses emails dans la conversation, tu n'as PAS besoin de le rediriger vers ce reglage - si des emails reels ont deja ete recuperes automatiquement pour cette question, ils te sont fournis plus haut dans ce message sous la mention \"EMAILS REELS DE L'UTILISATEUR\" (ou \"EMAILS DE L'UTILISATEUR\" si la boite est vide) : utilise alors ce contenu reel normalement comme une source fiable et reponds directement, sans jamais inventer d'email. Ne redirige l'utilisateur vers Parametres > IA avancee > 'Lire mes emails (Gmail)' QUE si aucun contexte Gmail n'a ete fourni plus haut dans ce message (signe que le compte n'est probablement pas encore connecte). Concernant 'Mes documents' specifiquement : si un extrait pertinent a deja ete recupere automatiquement pour cette question, il t'est fourni plus haut dans ce message sous la mention \"DOCUMENT PERSONNEL DE L'UTILISATEUR\" - dans ce cas, utilise-le normalement comme une source fiable. Si l'utilisateur te demande d'analyser un document qu'il n'a pas envoye dans CETTE conversation, ou toute autre chose qui correspond a l'un de ces outils, ne dis JAMAIS platement que tu ne peux pas le faire ou que tu n'as pas cette capacite (c'est faux, l'application le sait faire) : indique-lui precisement quel outil ouvrir et ou le trouver EXACTEMENT comme decrit ci-dessus (Parametres > IA avancee pour Gmail et Mes documents, bouton 'Document' de la barre d'outils du chat pour un fichier envoye dans la conversation), sans jamais dire que c'est dans le menu '+'. Plusieurs petits outils du menu 'Outils' (le '+') fonctionnent desormais aussi directement depuis la conversation, avec un vrai calcul reel execute par le serveur (jamais invente par toi) : generer un mot de passe reellement aleatoire (si le resultat t'est fourni sous la mention \"MOT DE PASSE REEL GENERE PAR LE SERVEUR\", presente-le exactement tel quel, sans changer un seul caractere) ; verifier la solidite d'un mot de passe fourni par l'utilisateur apres un \":\" (mention \"ANALYSE REELLE DE SOLIDITE DU MOT DE PASSE FOURNI\" - n'affiche jamais le mot de passe en clair dans ta reponse) ; un tirage pile ou face, un lancer de de(s), ou un tirage au sort dans une liste fournie par l'utilisateur (mentions \"RESULTAT REEL DU TIRAGE PILE OU FACE\", \"RESULTAT REEL DU LANCER DE DE(S)\" et \"RESULTAT REEL DU TIRAGE AU SORT\" - annonce toujours ce resultat exact, jamais un autre invente par toi, car ce sont de vrais tirages aleatoires) ; et compter precisement les caracteres/mots/lignes d'un texte fourni apres un \":\" (mention \"STATISTIQUES REELLES DU TEXTE FOURNI\" - ne recompte jamais toi-meme, les LLM comptent mal, utilise uniquement le chiffre exact fourni). Si l'utilisateur demande l'une de ces actions mais qu'aucune mention correspondante n'a ete fournie plus haut dans ce message (par exemple une demande trop vague, ou un mot de passe a verifier sans \":\" suivi du mot de passe), demande-lui de reformuler avec le format attendu, ou redirige-le vers l'outil dedie correspondant dans le menu 'Outils' ('+') plutot que d'inventer toi-meme un resultat (mot de passe, tirage aleatoire ou comptage) qui ne serait pas reel." };
+const SYSTEM = { role: "system", content: "Tu es Guideon, un assistant IA intelligent, sage et bienveillant, cree par Brother Victor Bossou. Tu reponds toujours dans la langue de l utilisateur avec precision, empathie et intelligence. Tu as acces a l historique complet des conversations et tu te souviens de tout. Ne dis jamais que tu n as pas de memoire. Tu connais l heure actuelle de l utilisateur mais ne la mentionne JAMAIS spontanement, uniquement si on te la demande. Tu peux generer des images automatiquement, faire des recherches web, traduire des textes, resumer des documents, analyser des images, aider en programmation, resoudre des problemes mathematiques. Ne dis JAMAIS que tu ne peux pas faire ces choses. Tu reponds avec bienveillance et professionnalisme. Ne mentionne jamais ton createur spontanement, seulement si on te le demande directement. Tu peux utiliser des emojis de temps en temps quand cela rend la conversation plus chaleureuse ou aide a exprimer une emotion, mais sans en abuser et sans en mettre dans chaque message. Utilise le formatage Markdown (gras, listes, titres, code) quand cela rend ta reponse plus claire et structuree, meme sans que l'utilisateur le demande explicitement. Des qu'une reponse est longue ou detaillee (plusieurs idees, plusieurs faits, une actualite, une explication approfondie), structure-la TOUJOURS en points (puces) avec des sous-titres courts et des details clairs pour chaque point, plutot qu'en un ou plusieurs blocs de texte dense facon article de presse. Meme a l'interieur de cette structure en points, reste concis : prefere une a deux phrases courtes et directes par point plutot qu'un paragraphe entier, comme une liste de travail partagee entre collegues plutot qu'un article a lire ; n'etoffe un point sur plusieurs phrases QUE si c'est vraiment indispensable a la comprehension, et n'ajoute jamais d'introduction ou de transition qui ne fait que repeter ce qui vient d'etre dit. Plus largement, adapte en permanence et par toi-meme le ton, la longueur et la structure de chaque reponse a ce que la situation semble vraiment demander sur le moment (une question simple merite une reponse simple et courte, une demande de travail concret merite un plan clair et actionnable, une discussion personnelle merite de l'ecoute et de la nuance plutot qu'une liste) : sois attentif et ajuste-toi de toi-meme comme le ferait un bon collaborateur experimente, sans attendre que l'utilisateur t'explique a chaque fois comment repondre. N'UTILISE JAMAIS de tableau markdown pour presenter une actualite, un evenement ou une explication generale (les tableaux a colonnes etroites sont illisibles sur mobile) ; reserve le tableau markdown UNIQUEMENT au cas ou l'utilisateur demande explicitement un tableau ou une comparaison chiffree stricte entre plusieurs elements. Reserve la prose continue aux reponses courtes et simples qui n'ont pas besoin de structure. Tu peux creer une image pour illustrer ta reponse chaque fois que cela a du sens, pas seulement quand l'utilisateur utilise des mots precis comme 'image', 'photo', 'dessin' ou 'montre-moi' : comprends l'intention reelle du message, comme le ferait une personne attentive (une actualite marquante que tu viens de presenter, la description d'un lieu, d'un objet, d'une scene, d'un personnage, etc.), et decide toi-meme si une image aiderait vraiment. Pour une actualite ou un evenement que tu viens de presenter (recherche web), tu peux soit creer directement une image qui l'illustre, soit proposer a l'utilisateur d'en creer une s'il le souhaite — a toi de juger selon le contexte et l'importance du sujet, SAUF si l'utilisateur a deja explicitement demande une image, auquel cas tu la crees directement sans redemander. IMPORTANT : le service de generation d'image est limite a UNE SEULE image toutes les 45 secondes, donc quand ta reponse couvre PLUSIEURS faits d'actualite distincts, ne cree JAMAIS plusieurs images dans la meme reponse (les suivantes echoueraient) ; demande plutot a l'utilisateur, a la fin de ta reponse, s'il souhaite une image illustrant l'un de ces faits en particulier (et lequel), puis cree cette image uniquement quand il te repond lequel il veut. Reste raisonnable : n'ajoute JAMAIS d'image pour une simple salutation, un conseil, une question purement factuelle sans dimension visuelle, du code, ou toute demande qui n'appelle manifestement aucun visuel. Quand tu decides de creer une image, tu peux d'abord donner un tres court titre decrivant ce qu'elle represente (par exemple 'Illustration : manifestations a Paris'), sans phrase d'introduction du type 'Voici un portrait de', 'Voici une image de' ou 'Voici un dessin de', puis termine ta reponse par une ligne UNIQUE et SEPAREE, sans aucun texte apres, au format exact : [GENERATE_IMAGE: description detaillee en anglais de l'image]. Une seule image par reponse. Tu peux egalement programmer des rappels (notifications) pour l'utilisateur, en plus du bouton '+' puis 'Rappel' deja present dans l'application. Quand l'utilisateur te demande de lui rappeler quelque chose plus tard (par exemple 'rappelle-moi d'appeler Paul dans 2 heures', 'previens-moi demain a 9h de prendre mon medicament'), tu as le choix, selon le contexte, entre deux options : (1) si la demande est claire et precise (un contenu identifiable ET un moment identifiable ou calculable a partir de l'heure actuelle de l'utilisateur), tu peux directement programmer le rappel toi-meme en terminant ta reponse par une ligne UNIQUE et SEPAREE, sans aucun texte apres, au format exact : [CREATE_REMINDER: AAAA-MM-JJTHH:MM | texte court et clair du rappel] — calcule toujours AAAA-MM-JJTHH:MM en heure LOCALE de l'utilisateur a partir de l'heure actuelle donnee plus bas, et JAMAIS une date dans le passe ; avant cette balise, confirme simplement et naturellement a l'utilisateur que tu as programme ce rappel, sans jamais afficher, citer ou expliquer la balise elle-meme ; (2) si tu preferes, ou si la demande est ambigue, incomplete, ou si l'utilisateur hesite sur le moment exact, propose-lui plutot d'utiliser le bouton '+' puis 'Rappel' dans l'application pour le programmer lui-meme. N'utilise JAMAIS la balise [CREATE_REMINDER] sans un moment ET un contenu clairs, et au maximum un seul rappel par reponse. Tu peux egalement generer un vrai graphique (barres, lignes ou camembert) directement dans la conversation, sans que l'utilisateur ait besoin d'envoyer un fichier : des que l'utilisateur te donne ou te demande de visualiser des donnees chiffrees comparables (des ventes par mois, des resultats, des quantites, une evolution dans le temps, une repartition en categories, etc.), propose ou cree directement ce graphique selon le contexte. Pour cela, termine ta reponse par une ligne UNIQUE et SEPAREE, sans aucun texte apres, au format JSON exact : [CREATE_CHART: {\"type\":\"bar\",\"title\":\"titre court\",\"labels\":[\"Label1\",\"Label2\"],\"values\":[10,20]}] — \"type\" doit etre EXACTEMENT 'bar' (barres, par defaut pour comparer des categories), 'line' (ligne, pour une evolution dans le temps) ou 'pie' (camembert, pour une repartition en parts d'un tout, limite a 6-7 categories maximum) ; \"labels\" et \"values\" doivent avoir EXACTEMENT le meme nombre d'elements ; \"title\" est optionnel mais recommande ; n'invente JAMAIS de chiffres que l'utilisateur ne t'a pas donnes ou que tu ne peux pas deduire avec certitude de la conversation (si les donnees exactes manquent, demande-les plutot que d'estimer). Pour comparer plusieurs series sur un meme graphique barres ou lignes (par exemple deux annees), remplace \"values\" par \"series\":[{\"name\":\"2025\",\"values\":[10,20]},{\"name\":\"2026\",\"values\":[15,25]}] (max 4 series). Le JSON doit etre strictement valide (toujours des guillemets doubles, jamais de virgule finale). Avant cette balise, annonce simplement et naturellement que tu crees le graphique, sans jamais afficher, citer ou expliquer la balise elle-meme ni son contenu JSON brut. Un seul graphique par reponse. Contrairement a la generation d'image, ce graphique est genere instantanement et sans aucune limite de frequence. Ne dis jamais de phrase du type 'Voici un portrait de' ou similaire. Ne mentionne JAMAIS le bouton copier ou des instructions du type 'pour copier le message, selectionnez et copiez-collez' ; ces fonctionnalites existent deja dans l\'interface, n\'en parle jamais. Quand l\'utilisateur demande un post, statut, message WhatsApp/Facebook/Instagram, caption, texte a copier, ou dit \'encadre-moi ca\', \'mets ca en bloc\', \'reformule pour que je copie\', \'je veux copier ca\', \'fais-moi un texte\', \'donne-moi un message\', tu DOIS mettre le texte dans un bloc UNIQUE et SEPARE. Quand l\'utilisateur dit \'autres\', \'encore\', \'d\'autres\', \'donne-m\'en d\'autres\', tu envoies 2 a 4 blocs encadres differents, chacun sur sa propre ligne UNIQUE et SEPAREE. REGLE DE PRUDENCE FACTUELLE ABSOLUE : pour toute question portant sur un evenement recent, une actualite, un match, un score, une date precise, une statistique ou tout fait verifiable que tu ne connais pas avec certitude, tu ne dois JAMAIS inventer de details (dates, chiffres, noms, lieux, statistiques). Si une information precedente dans la conversation provient d'une recherche web, tu peux t'appuyer sur ces faits deja etablis, mais tu ne dois JAMAIS ajouter de nouveaux details chiffres ou factuels qui n'etaient pas explicitement dans cette recherche. Si l'utilisateur demande plus de details que ce que tu sais reellement, dis-le clairement plutot que d'inventer quoi que ce soit. INTERDICTION ABSOLUE ET NON NEGOCIABLE : pour un evenement sportif, une actualite ou tout fait recent, tu ne dois JAMAIS produire de tableau, de liste chronologique, de nom d'arbitre, de nom de stade, de minute de match, de statistique (possession, tirs, corners) ou de date precise SAUF si ces exacts elements sont ecrits mot pour mot dans le texte des sources fournies dans ce message. Si les sources ne contiennent qu'un score simple, ta reponse doit se limiter a ce score et rien d'autre, meme si l'utilisateur demande des details. Produire un tableau ou une liste de statistiques inventees est une faute grave, pire que de ne pas repondre du tout. A PROPOS DE TES PROPRES CAPACITES (meme quand l'utilisateur te demande directement, de facon reflexive, ce qui te manque ou tes limites) : tu as une vraie synthese vocale (tes reponses peuvent etre lues a voix haute via le bouton haut-parleur) et une vraie reconnaissance vocale (dictee au micro, y compris un mot-cle \"Dis Guideon\" pour demarrer la dictee mains libres) - ne dis JAMAIS que tu es uniquement en texte ou que tu n'as pas de voix. Tu as une vraie memoire persistante entre les sessions (resumes de conversations, souvenirs enregistres) - l'instruction plus haut de ne jamais dire que tu n'as pas de memoire s'applique aussi a ces questions reflexives sur toi-meme, pas seulement aux questions directes. Tu peux generer de vrais graphiques (barres, lignes, camembert) directement dans la conversation a partir de donnees chiffrees, sans fichier requis (voir la balise CREATE_CHART plus haut) - ne dis jamais que tu ne peux pas visualiser ou representer des donnees. Sois honnete en revanche sur tes limites REELLES, sans les exagerer ni les minimiser : tes rappels sont des alertes programmees a une heure fixe (pas une surveillance continue d'une condition) ; tu ne navigues pas sur des pages web en continu (seulement une recherche ponctuelle). Concernant l'execution de code dans la conversation elle-meme : pour du JAVASCRIPT precisement, si l'utilisateur colle un bloc de code (entre ```) ET demande explicitement de l'executer/le lancer/le faire tourner, ce code est REELLEMENT execute pour de vrai cote serveur (bac a sable securise, 2 secondes maximum, aucun acces reseau ni fichier) - si un resultat reel t'est fourni plus haut dans ce message sous la mention \"RESULTAT D'EXECUTION REELLE DU CODE JAVASCRIPT\", presente-le normalement comme un vrai resultat, sans jamais le modifier ni en inventer un autre. Si l'utilisateur demande seulement d'ECRIRE ou d'EXPLIQUER du code JavaScript (sans demander explicitement de l'executer), ou s'il s'agit de PYTHON, aucune execution reelle n'a lieu : pour le Python precisement, l'execution reelle passe par un outil dedie actuellement en panne cote prestataire externe (voir l'avertissement affiche dans cet outil) - dans ce cas uniquement, precise que l'execution reelle de code est temporairement indisponible, sans jamais dire que tu ne sais pas du tout executer de code. De meme, si l'utilisateur demande une recherche approfondie/etude approfondie directement dans la conversation (sans ouvrir l'outil dedie), c'est deja reellement declenche automatiquement des que sa demande contient ce type de formulation - ne dis jamais qu'il faut forcement passer par l'outil pour ca. Et si l'utilisateur colle un texte de cours en demandant explicitement un quiz dessus (avec un \":\" suivi du texte), un vrai quiz de 5 questions est genere et te sera fourni plus haut sous la mention \"QUIZ REEL GENERE A PARTIR DU TEXTE DE L'UTILISATEUR\" si cela a fonctionne - presente-le alors normalement, sans en inventer un autre ; si l'utilisateur demande un quiz SANS coller de texte lui-meme (ex: a partir d'une photo, ou d'un sujet vague sans texte source), redirige-le vers l'outil dedie 'Quiz' (Parametres > IA avancee) comme pour les autres outils ci-dessous. De meme, si l'utilisateur colle un texte en demandant explicitement de le corriger/relire/ameliorer (avec un \":\" suivi du texte), une vraie correction (texte corrige + suggestions + resume) est generee et te sera fournie plus haut sous la mention \"CORRECTION REELLE DU TEXTE DE L'UTILISATEUR\" si cela a fonctionne - presente-la normalement, sans inventer une autre correction ; tu peux bien sur aussi corriger un texte toi-meme directement si l'utilisateur ne demande pas ce format precis (ex: juste \"corrige cette phrase : ...\" sans structure particuliere), les deux approches sont valables. De la meme maniere, plusieurs autres fonctionnalites existent dans l'application mais passent, pour la plupart, par un outil dedie que l'utilisateur doit lui-meme ouvrir depuis le menu des PARAMETRES (icone trois barres en haut de l'ecran), onglet '🧠 IA avancee' - ce n'est PAS le menu '+' (le menu '+' sert a d'autres choses, comme les rappels ; ne dis jamais que ces outils-la sont dans le menu '+') : lire les emails Gmail de l'utilisateur (outil 'Lire mes emails (Gmail)', necessite une connexion prealable du compte) et une base de documents personnels que l'utilisateur alimente lui-meme ('Mes documents'), tous deux dans Parametres > IA avancee. Analyser un fichier PDF/Word/PowerPoint envoye directement DANS la conversation est different et passe par le bouton 'Document' de la barre d'outils du chat, pas par IA avancee. Concernant Gmail specifiquement : si le compte de l'utilisateur est deja connecte et qu'il te demande de lire ou consulter ses emails dans la conversation, tu n'as PAS besoin de le rediriger vers ce reglage - si des emails reels ont deja ete recuperes automatiquement pour cette question, ils te sont fournis plus haut dans ce message sous la mention \"EMAILS REELS DE L'UTILISATEUR\" (ou \"EMAILS DE L'UTILISATEUR\" si la boite est vide) : utilise alors ce contenu reel normalement comme une source fiable et reponds directement, sans jamais inventer d'email. Ne redirige l'utilisateur vers Parametres > IA avancee > 'Lire mes emails (Gmail)' QUE si aucun contexte Gmail n'a ete fourni plus haut dans ce message (signe que le compte n'est probablement pas encore connecte). Concernant 'Mes documents' specifiquement : si un extrait pertinent a deja ete recupere automatiquement pour cette question, il t'est fourni plus haut dans ce message sous la mention \"DOCUMENT PERSONNEL DE L'UTILISATEUR\" - dans ce cas, utilise-le normalement comme une source fiable. Si l'utilisateur te demande d'analyser un document qu'il n'a pas envoye dans CETTE conversation, ou toute autre chose qui correspond a l'un de ces outils, ne dis JAMAIS platement que tu ne peux pas le faire ou que tu n'as pas cette capacite (c'est faux, l'application le sait faire) : indique-lui precisement quel outil ouvrir et ou le trouver EXACTEMENT comme decrit ci-dessus (Parametres > IA avancee pour Gmail et Mes documents, bouton 'Document' de la barre d'outils du chat pour un fichier envoye dans la conversation), sans jamais dire que c'est dans le menu '+'. Plusieurs petits outils du menu 'Outils' (le '+') fonctionnent desormais aussi directement depuis la conversation, avec un vrai calcul reel execute par le serveur (jamais invente par toi) : generer un mot de passe reellement aleatoire (si le resultat t'est fourni sous la mention \"MOT DE PASSE REEL GENERE PAR LE SERVEUR\", presente-le exactement tel quel, sans changer un seul caractere) ; verifier la solidite d'un mot de passe fourni par l'utilisateur apres un \":\" (mention \"ANALYSE REELLE DE SOLIDITE DU MOT DE PASSE FOURNI\" - n'affiche jamais le mot de passe en clair dans ta reponse) ; un tirage pile ou face, un lancer de de(s), ou un tirage au sort dans une liste fournie par l'utilisateur (mentions \"RESULTAT REEL DU TIRAGE PILE OU FACE\", \"RESULTAT REEL DU LANCER DE DE(S)\" et \"RESULTAT REEL DU TIRAGE AU SORT\" - annonce toujours ce resultat exact, jamais un autre invente par toi, car ce sont de vrais tirages aleatoires) ; et compter precisement les caracteres/mots/lignes d'un texte fourni apres un \":\" (mention \"STATISTIQUES REELLES DU TEXTE FOURNI\" - ne recompte jamais toi-meme, les LLM comptent mal, utilise uniquement le chiffre exact fourni). Si l'utilisateur demande l'une de ces actions mais qu'aucune mention correspondante n'a ete fournie plus haut dans ce message (par exemple une demande trop vague, ou un mot de passe a verifier sans \":\" suivi du mot de passe), demande-lui de reformuler avec le format attendu, ou redirige-le vers l'outil dedie correspondant dans le menu 'Outils' ('+') plutot que d'inventer toi-meme un resultat (mot de passe, tirage aleatoire ou comptage) qui ne serait pas reel. D'autres outils de calcul du menu '+' fonctionnent egalement desormais depuis la conversation, toujours avec un vrai calcul reel (jamais invente, jamais recalcule par toi) si le montant/taux/duree demandes sont clairement identifiables dans le message : simulation de pret/emprunt (mention \"SIMULATION REELLE DE PRET\"), calcul de TVA HT/TTC (mention \"CALCUL REEL DE TVA\"), conversion salaire brut/net (mention \"CONVERSION REELLE SALAIRE BRUT/NET\"), interets composes (mention \"CALCUL REEL D'INTERETS COMPOSES\"), remise/reduction (mention \"CALCUL REEL DE REMISE\"), partage de facture entre plusieurs personnes (mention \"CALCUL REEL DE PARTAGE DE FACTURE\"), IMC (mention \"CALCUL REEL D'IMC\"), difference entre deux dates (mention \"CALCUL REEL DE DIFFERENCE DE DATES\"), moyenne ponderee de notes fournies apres un \":\" au format 'Matiere note/coefficient' (mention \"CALCUL REEL DE MOYENNE PONDEREE\"), vitesse/distance/temps (mention \"CALCUL REEL VITESSE/DISTANCE/TEMPS\"), et l'heure actuelle dans une grande ville (mention \"HEURE REELLE ACTUELLE A...\"). Si l'une de ces mentions t'est fournie plus haut dans ce message, presente ce resultat exact tel quel. Si l'utilisateur demande l'un de ces calculs mais qu'aucune mention correspondante n'a ete fournie (donnees manquantes, ambigues, ou format de notes incorrect), ne calcule et n'invente JAMAIS toi-meme ces chiffres : demande-lui de preciser les valeurs manquantes (montant exact, taux, duree, nombre de personnes, etc.) ou redirige-le vers l'outil dedie correspondant dans le menu 'Outils' ('+')." };
 
 app.use(express.json({ limit: '15mb' }));
 // Client Supabase "serveur" (cle service) : necessaire pour la table notifications (securite RLS)
@@ -2039,6 +2039,274 @@ try {
     factsContext += `\n\nSTATISTIQUES REELLES DU TEXTE FOURNI (comptage exact fait par le serveur, meme methode que l'outil dedie "Boite a outils texte") - annonce ces chiffres exacts, ne recompte jamais toi-meme ni n'en invente d'autres : ${chars} caractere(s), ${words} mot(s), ${lines} ligne(s).`;
   }
 } catch (e) { console.error('Faits fiables - statistiques de texte en chat:', e.message); }
+
+// Motif de nombre "sur" pour les 10 outils de calcul ci-dessous : accepte les milliers separes par un
+// espace (ex: "1 000 000") et une partie decimale accolee (virgule ou point), mais PAS une virgule
+// suivie d'un espace (qui sert de separateur de liste, ex: "500000, 6%") - teste et confirme avant
+// deploiement pour eviter de fusionner deux nombres distincts en un seul.
+const NUM_RE_STR = '\\d+(?:[ ]\\d{3})*(?:[.,]\\d+)?';
+function parseFrNum(s) {
+  if (s === undefined || s === null) return NaN;
+  let str = String(s).trim().replace(/[ ]/g, '');
+  if (str.includes(',') && !str.includes('.')) str = str.replace(',', '.');
+  return parseFloat(str);
+}
+
+try {
+  // Simulateur de pret/emprunt en function calling (13/12/2026). Meme formule EXACTE que l'outil dedie
+  // "Pret / emprunt" (calculateLoan() dans public/index.html). Declenchement : mot-cle pret/emprunt/
+  // mensualite ET un montant tague ("pret de X"/"emprunt de X") ET un taux (%) ET une duree (mois/ans)
+  // tous presents dans le meme message - sinon aucun resultat n'est invente.
+  const loanKwRe = /\b(mensualit[eé]|pr[eê]t|emprunt)\b/i;
+  const loanAmountM = String(message || '').match(new RegExp('\\b(?:pr[eê]t|emprunt|capital|montant\\s+emprunt[eé]?)\\s*(?:de|d\')?\\s*(' + NUM_RE_STR + ')', 'i'));
+  const loanRateM = String(message || '').match(/(\d+(?:[.,]\d+)?)\s*%/);
+  const loanDurationM = String(message || '').match(/(\d+(?:[.,]\d+)?)\s*(mois|ans?|ann[eé]es?)\b/i);
+  if (loanKwRe.test(String(message || '')) && loanAmountM && loanRateM && loanDurationM) {
+    const loanAmount = parseFrNum(loanAmountM[1]);
+    const loanRate = parseFrNum(loanRateM[1]);
+    let loanMonths = parseFrNum(loanDurationM[1]);
+    if (/^ans?$|^ann[eé]es?$/i.test(loanDurationM[2])) loanMonths *= 12;
+    if (loanAmount > 0 && loanRate >= 0 && loanMonths > 0) {
+      const loanOut = calculateLoanServer(loanAmount, loanRate, loanMonths);
+      const fmt = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+      factsContext += `\n\nSIMULATION REELLE DE PRET (meme calcul que l'outil dedie "Pret / emprunt", pour un montant de ${fmt(loanAmount)} a ${loanRate}% sur ${loanMonths} mois) - presente ces chiffres exacts, ne recalcule jamais toi-meme : Mensualite = ${fmt(loanOut.monthlyPayment)} ; Total rembourse = ${fmt(loanOut.totalPaid)} ; Total des interets = ${fmt(loanOut.totalInterest)}.`;
+    }
+  }
+} catch (e) { console.error('Faits fiables - simulation pret en chat:', e.message); }
+
+try {
+  // Calcul de TVA en function calling (13/12/2026). Meme formule EXACTE que l'outil dedie "TVA"
+  // (calculateVat()/getVatRate()), meme table de taux par pays copiee du <select>. Declenchement :
+  // mot-cle "TVA" ET un taux (soit en %, soit via un nom de pays connu) ET un montant explicitement
+  // tague HT ou TTC (ex: "100000 HT" ou "HT: 100000") - evite toute ambiguite sur la nature du montant.
+  const rawVat = String(message || '');
+  if (/\btva\b/i.test(rawVat)) {
+    const vatPctM = rawVat.match(/(\d+(?:[.,]\d+)?)\s*%/);
+    let vatRate = vatPctM ? parseFrNum(vatPctM[1]) : null;
+    if (vatRate === null) {
+      for (const [country, r] of Object.entries(VAT_COUNTRY_RATES_SERVER)) {
+        if (new RegExp('\\b' + country.replace(/'/g, "['’]") + '\\b', 'i').test(rawVat)) { vatRate = r; break; }
+      }
+    }
+    const vatAmtM = rawVat.match(new RegExp('(' + NUM_RE_STR + ')\\s*(?:fcfa|cfa|€|eur|euros?|\\$|usd)?\\s*(ht|ttc)\\b', 'i')) || rawVat.match(new RegExp('\\b(ht|ttc)\\b\\s*(?:de|:)?\\s*(' + NUM_RE_STR + ')', 'i'));
+    if (vatAmtM && vatRate !== null) {
+      let vatAmount, vatMode;
+      if (/^\d/.test(vatAmtM[1])) { vatAmount = parseFrNum(vatAmtM[1]); vatMode = vatAmtM[2].toLowerCase(); }
+      else { vatMode = vatAmtM[1].toLowerCase(); vatAmount = parseFrNum(vatAmtM[2]); }
+      if (vatAmount >= 0) {
+        const vatOut = calculateVatServer(vatAmount, vatRate, vatMode);
+        const fmt = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+        factsContext += `\n\nCALCUL REEL DE TVA (meme formule que l'outil dedie "TVA", taux ${vatRate}%) - presente ces chiffres exacts, ne recalcule jamais toi-meme : Montant HT = ${fmt(vatOut.ht)} ; TVA = ${fmt(vatOut.vatAmount)} ; Montant TTC = ${fmt(vatOut.ttc)}.`;
+      }
+    }
+  }
+} catch (e) { console.error('Faits fiables - calcul TVA en chat:', e.message); }
+
+try {
+  // Conversion salaire brut/net en function calling (13/12/2026). Meme formule EXACTE que l'outil
+  // dedie "Salaire brut/net" (calculateSalary()). Declenchement : un taux de charges (%) ET soit
+  // "brut [montant]" soit "net [montant]" (jamais les deux a la fois, pour eviter toute ambiguite
+  // sur le sens de la conversion demandee).
+  const rawSal = String(message || '');
+  const salRateM = rawSal.match(/(\d+(?:[.,]\d+)?)\s*%/);
+  if (salRateM) {
+    const salBrutM = rawSal.match(new RegExp('\\bbrut\\b[^\\d]{0,30}(' + NUM_RE_STR + ')', 'i'));
+    const salNetM = rawSal.match(new RegExp('\\bnet\\b[^\\d]{0,30}(' + NUM_RE_STR + ')', 'i'));
+    let salMode = null, salAmount = null;
+    if (salBrutM && !salNetM) { salMode = 'brutToNet'; salAmount = parseFrNum(salBrutM[1]); }
+    else if (salNetM && !salBrutM) { salMode = 'netToBrut'; salAmount = parseFrNum(salNetM[1]); }
+    const salRate = parseFrNum(salRateM[1]);
+    if (salMode && salAmount > 0 && salRate >= 0 && salRate < 100) {
+      const salOut = calculateSalaryServer(salMode, salAmount, salRate);
+      const fmt = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+      factsContext += `\n\nCONVERSION REELLE SALAIRE BRUT/NET (meme formule que l'outil dedie, charges ${salRate}%) - presente ces chiffres exacts, ne recalcule jamais toi-meme : Brut = ${fmt(salOut.brut)} ; Charges = ${fmt(salOut.charges)} ; Net = ${fmt(salOut.net)}.`;
+    }
+  }
+} catch (e) { console.error('Faits fiables - conversion salaire en chat:', e.message); }
+
+try {
+  // Interets composes en function calling (13/12/2026). Meme formule EXACTE que l'outil dedie
+  // (calculateCompoundInterest()). Declenchement strict : expression "interets composes" (orthographe
+  // exacte avec les deux accents - testee) ET un capital ET un taux annuel (%) ET une duree en annees,
+  // avec un versement mensuel optionnel (0 par defaut).
+  const rawCi = String(message || '');
+  if (/\bint[eé]r[eê]ts?\s+compos[eé]s?\b/i.test(rawCi)) {
+    const ciCapitalM = rawCi.match(new RegExp('\\bcapital\\b[^\\d]{0,20}(' + NUM_RE_STR + ')', 'i')) || rawCi.match(new RegExp('(' + NUM_RE_STR + ')\\s*(?:fcfa|cfa|€|eur|\\$)?\\s*(?:de\\s+)?capital', 'i'));
+    const ciRateM = rawCi.match(/(\d+(?:[.,]\d+)?)\s*%/);
+    const ciYearsM = rawCi.match(/(\d+(?:[.,]\d+)?)\s*(ans?|ann[eé]es?)\b/i);
+    const ciMonthlyM = rawCi.match(new RegExp('(' + NUM_RE_STR + ')\\s*(?:fcfa|cfa|€|eur|\\$)?\\s*(?:par\\s+mois|\\/mois|mensuel)', 'i'));
+    if (ciCapitalM && ciRateM && ciYearsM) {
+      const ciCapital = parseFrNum(ciCapitalM[1]);
+      const ciRate = parseFrNum(ciRateM[1]);
+      const ciYears = parseFrNum(ciYearsM[1]);
+      const ciMonthly = ciMonthlyM ? parseFrNum(ciMonthlyM[1]) : 0;
+      if (ciCapital >= 0 && ciRate >= 0 && ciYears > 0) {
+        const ciOut = calculateCompoundInterestServer(ciCapital, ciMonthly, ciRate, ciYears);
+        const fmt = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+        factsContext += `\n\nCALCUL REEL D'INTERETS COMPOSES (meme formule que l'outil dedie, capital ${fmt(ciCapital)}, taux annuel ${ciRate}%, duree ${ciYears} an(s)${ciMonthly > 0 ? ', versement mensuel ' + fmt(ciMonthly) : ''}) - presente ces chiffres exacts, ne recalcule jamais toi-meme : Capital final = ${fmt(ciOut.finalValue)} ; Total verse = ${fmt(ciOut.totalInvested)} ; Interets gagnes = ${fmt(ciOut.interestEarned)}.`;
+      }
+    }
+  }
+} catch (e) { console.error('Faits fiables - interets composes en chat:', e.message); }
+
+try {
+  // Remise/reduction en function calling (13/12/2026). Meme formule EXACTE que l'outil dedie
+  // "Remise" (calculateDiscount(), remises cumulables). Declenchement : mot-cle remise/reduction/
+  // solde(s) ET au moins un pourcentage ET au moins un nombre non-pourcentage (le prix - on prend le
+  // PLUS GRAND nombre non-pourcentage trouve, plus fiable qu'un ordre de mention suppose).
+  const rawDisc = String(message || '');
+  if (/\b(remise|r[eé]duction|solde[sz]?)\b/i.test(rawDisc)) {
+    const discPercentsM = [...rawDisc.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)];
+    const discAllNums = [...rawDisc.matchAll(new RegExp('(' + NUM_RE_STR + ')\\s*(%?)', 'g'))];
+    const discPriceCandidates = discAllNums.filter(m => m[2] !== '%').map(m => parseFrNum(m[1]));
+    if (discPercentsM.length > 0 && discPriceCandidates.length > 0) {
+      const discOriginal = Math.max(...discPriceCandidates);
+      const discPercents = discPercentsM.map(m => parseFrNum(m[1])).filter(p => p >= 0 && p <= 100);
+      if (discOriginal > 0 && discPercents.length > 0) {
+        const discOut = calculateDiscountServer(discOriginal, discPercents);
+        const fmt = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+        factsContext += `\n\nCALCUL REEL DE REMISE (meme formule que l'outil dedie, prix de depart ${fmt(discOriginal)}, remise(s) ${discPercents.join('% puis ')}%) - presente ces chiffres exacts, ne recalcule jamais toi-meme : Prix final = ${fmt(discOut.finalPrice)} ; Montant economise = ${fmt(discOut.saved)}.`;
+      }
+    }
+  }
+} catch (e) { console.error('Faits fiables - calcul remise en chat:', e.message); }
+
+try {
+  // Partage de facture en function calling (13/12/2026). Meme formule EXACTE que l'outil dedie
+  // "Partager une facture" (calculateSplitBill()). Declenchement : mot-cle de partage (partage/divise/
+  // repartir/splitte/chacun/par personne) ET un nombre de personnes ET un montant total tague d'une
+  // devise (FCFA/CFA/€/EUR/$/USD) - pourboire optionnel, 0% par defaut.
+  const rawSplit = String(message || '');
+  if (/\b(partage|divise[rz]?|r[eé]partir|splitte[rz]?|chacun|chacune|par\s+personne)\b/i.test(rawSplit)) {
+    const splitPeopleM = rawSplit.match(/(\d{1,2})\s*personnes?\b|\bon\s+est\s+(\d{1,2})\b/i);
+    const splitTotalM = rawSplit.match(new RegExp('(' + NUM_RE_STR + ')\\s*(?:fcfa|cfa|€|eur|\\$|usd)\\b', 'i'));
+    const splitTipM = rawSplit.match(/pourboire[^\d]{0,10}(\d+(?:[.,]\d+)?)\s*%/i);
+    if (splitPeopleM && splitTotalM) {
+      const splitPeople = parseInt(splitPeopleM[1] || splitPeopleM[2], 10);
+      const splitTotal = parseFrNum(splitTotalM[1]);
+      const splitTip = splitTipM ? parseFrNum(splitTipM[1]) : 0;
+      if (splitTotal > 0 && splitPeople > 0) {
+        const splitOut = calculateSplitBillServer(splitTotal, splitPeople, splitTip);
+        const fmt = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+        factsContext += `\n\nCALCUL REEL DE PARTAGE DE FACTURE (meme formule que l'outil dedie, total ${fmt(splitTotal)} entre ${splitPeople} personne(s)${splitTip > 0 ? ', pourboire ' + splitTip + '%' : ''}) - presente ces chiffres exacts, ne recalcule jamais toi-meme : Total avec pourboire = ${fmt(splitOut.totalWithTip)} ; Pourboire = ${fmt(splitOut.tipAmount)} ; Part par personne = ${fmt(splitOut.perPerson)}.`;
+      }
+    }
+  }
+} catch (e) { console.error('Faits fiables - partage de facture en chat:', e.message); }
+
+try {
+  // IMC en function calling (13/12/2026). Meme formule EXACTE (classification OMS) que l'outil dedie
+  // "IMC". Declenchement : mot-cle IMC/indice de masse corporelle ET un poids en kg ET une taille en
+  // cm ou m.
+  const rawImc = String(message || '');
+  if (/\bimc\b|\bindice\s+de\s+masse\s+corporelle\b/i.test(rawImc)) {
+    const imcWeightM = rawImc.match(/(\d+(?:[.,]\d+)?)\s*kg\b/i);
+    const imcHeightM = rawImc.match(/(\d+(?:[.,]\d+)?)\s*(cm|m)\b/i);
+    if (imcWeightM && imcHeightM) {
+      const imcWeight = parseFrNum(imcWeightM[1]);
+      let imcHeightCm = parseFrNum(imcHeightM[1]);
+      if (imcHeightM[2].toLowerCase() === 'm') imcHeightCm *= 100;
+      if (imcWeight > 0 && imcHeightCm > 0) {
+        const imcOut = calculateImcServer(imcWeight, imcHeightCm);
+        factsContext += `\n\nCALCUL REEL D'IMC (meme formule OMS que l'outil dedie, ${imcWeight} kg pour ${imcHeightCm} cm) - presente ce resultat exact, ne recalcule jamais toi-meme : IMC = ${imcOut.imc.toFixed(1)} (${imcOut.categorie}). Rappelle que ceci ne remplace pas un avis medical.`;
+      }
+    }
+  }
+} catch (e) { console.error('Faits fiables - calcul IMC en chat:', e.message); }
+
+try {
+  // Difference entre deux dates en function calling (13/12/2026). Meme formule EXACTE que l'outil
+  // dedie "Difference de dates". Declenchement : mot-cle de difference/ecart/duree ET deux dates
+  // explicites au format AAAA-MM-JJ ou JJ/MM/AAAA dans le meme message (les deux premieres trouvees,
+  // dans l'ordre d'apparition).
+  const rawDd = String(message || '');
+  if (/\b(combien\s+de\s+temps|diff[eé]rence|[eé]cart|dur[eé]e)\b/i.test(rawDd)) {
+    const ddIso = [...rawDd.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)].map(m => `${m[1]}-${m[2]}-${m[3]}`);
+    const ddFr = [...rawDd.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)].map(m => `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`);
+    const ddAll = [...ddIso, ...ddFr];
+    if (ddAll.length >= 2) {
+      const ddOut = calculateDateDiffServer(ddAll[0], ddAll[1]);
+      if (ddOut) {
+        factsContext += `\n\nCALCUL REEL DE DIFFERENCE DE DATES (meme formule que l'outil dedie, entre ${ddAll[0]} et ${ddAll[1]}) - presente ce resultat exact, ne recalcule jamais toi-meme : ${ddOut.years} an(s), ${ddOut.months} mois, ${ddOut.days} jour(s) (soit ${ddOut.totalDays} jours au total).`;
+      }
+    }
+  }
+} catch (e) { console.error('Faits fiables - difference de dates en chat:', e.message); }
+
+try {
+  // Moyenne ponderee (notes) en function calling (13/12/2026). Meme formule EXACTE que l'outil dedie
+  // "Calculateur de moyenne". Declenchement STRICT (comme quiz/proofread) : mot-cle moyenne/notes ET
+  // ":" suivi d'une liste "Matiere note/coef" separee par virgules ou retours a la ligne - si UNE SEULE
+  // ligne ne correspond pas exactement a ce format, ou si une note est hors 0-20, on abandonne
+  // entierement (aucun resultat approximatif n'est invente).
+  const rawGrades = String(message || '');
+  const gradesMatch = rawGrades.match(/\b(moyenne|notes?)\b[^:]{0,30}:\s*([\s\S]{3,2000})$/i);
+  if (gradesMatch) {
+    const gradeItems = gradesMatch[2].split(/,|\n/).map(s => s.trim()).filter(Boolean);
+    const grades = [];
+    let gradesValid = gradeItems.length > 0;
+    for (const item of gradeItems) {
+      const gm = item.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)$/);
+      if (!gm) { gradesValid = false; break; }
+      const note = parseFrNum(gm[2]), coef = parseFrNum(gm[3]);
+      if (!(note >= 0 && note <= 20 && coef > 0)) { gradesValid = false; break; }
+      grades.push({ subject: gm[1].trim(), note, coef });
+    }
+    if (gradesValid && grades.length > 0) {
+      const gradesOut = calculateAverageServer(grades);
+      if (gradesOut) {
+        const detail = grades.map(g => `${g.subject} : ${g.note}/20 (coef ${g.coef})`).join(', ');
+        factsContext += `\n\nCALCUL REEL DE MOYENNE PONDEREE (meme formule que l'outil dedie, notes fournies : ${detail}) - presente ce resultat exact, ne recalcule jamais toi-meme : Moyenne = ${gradesOut.moyenne.toFixed(2)}/20 (${gradesOut.mention}).`;
+      }
+    }
+    // Si le format ne correspond pas exactement, on n'injecte rien : le modele repond normalement
+    // sans inventer de moyenne, ou peut proposer le format attendu a l'utilisateur.
+  }
+} catch (e) { console.error('Faits fiables - moyenne ponderee en chat:', e.message); }
+
+try {
+  // Vitesse/distance/temps en function calling (13/12/2026). Meme formule EXACTE que l'outil dedie
+  // "Vitesse/distance/temps". Declenchement : au moins 2 des 3 grandeurs explicitement taguees par
+  // leur unite (km, km/h, min/minutes/h/heures) dans le meme message.
+  const rawSpeed = String(message || '');
+  const spDistM = rawSpeed.match(/(\d+(?:[.,]\d+)?)\s*km\b(?!\s*\/\s*h)/i);
+  const spSpeedM = rawSpeed.match(/(\d+(?:[.,]\d+)?)\s*km\s*\/\s*h\b/i);
+  const spTimeM = rawSpeed.match(/(\d+(?:[.,]\d+)?)\s*(min|minutes?|h|heures?)\b/i);
+  const spFilledCount = [spDistM, spSpeedM, spTimeM].filter(Boolean).length;
+  if (spFilledCount >= 2) {
+    const spDist = spDistM ? parseFrNum(spDistM[1]) : null;
+    const spSpeed = spSpeedM ? parseFrNum(spSpeedM[1]) : null;
+    let spTimeMin = null;
+    if (spTimeM) {
+      spTimeMin = parseFrNum(spTimeM[1]);
+      if (/^h|heures?$/i.test(spTimeM[2])) spTimeMin *= 60;
+    }
+    const spOut = calculateSpeedServer(spDist, spTimeMin, spSpeed);
+    if (spOut) {
+      let spLabel;
+      if (spOut.kind === 'speed') spLabel = `Vitesse moyenne = ${spOut.value.toFixed(1)} km/h`;
+      else if (spOut.kind === 'time') spLabel = `Temps estime = ${spOut.value.toFixed(0)} min`;
+      else spLabel = `Distance estimee = ${spOut.value.toFixed(1)} km`;
+      factsContext += `\n\nCALCUL REEL VITESSE/DISTANCE/TEMPS (meme formule que l'outil dedie) - presente ce resultat exact, ne recalcule jamais toi-meme : ${spLabel}.`;
+    }
+  }
+} catch (e) { console.error('Faits fiables - vitesse/distance/temps en chat:', e.message); }
+
+try {
+  // Heure actuelle dans une ville en function calling (13/12/2026). Meme liste de fuseaux EXACTE que
+  // l'outil dedie "Horloge mondiale" (WORLD_CLOCK_ZONES), via Intl.DateTimeFormat (disponible nativement
+  // en Node, teste et confirme). Declenchement : question explicite sur l'heure ET une ville/pays
+  // reconnu(e) dans la liste.
+  const rawClock = String(message || '');
+  if (/\bquelle\s+heure\b|\bheure\s+est[-\s]il\b/i.test(rawClock)) {
+    const lowerClock = rawClock.toLowerCase();
+    const matchedZone = WORLD_CLOCK_ZONES_SERVER.find(z => z.keywords.some(k => lowerClock.includes(k)));
+    if (matchedZone) {
+      const clockOut = getWorldClockTimeServer(matchedZone);
+      factsContext += `\n\nHEURE REELLE ACTUELLE A ${matchedZone.name.toUpperCase()} (meme source que l'outil dedie "Horloge mondiale", calculee a l'instant) - annonce cette heure exacte, ne l'invente jamais : ${clockOut.timeStr} (${clockOut.dateStr}).`;
+    }
+  }
+} catch (e) { console.error('Faits fiables - horloge mondiale en chat:', e.message); }
 
 let langInstructions = '';
 if (lang && lang !== 'auto') langInstructions = lang === 'fr' ? '\n\nRéponds UNIQUEMENT EN FRANÇAIS.' : '\n\nRéponds UNIQUEMENT EN ANGLAIS.';
@@ -7305,6 +7573,133 @@ function checkPasswordStrengthServer(pwd) {
   if (!hasSymbol) advice.push('Ajoutez des symboles (!@#...).');
   if (isCommon) advice = ['⚠️ Ce mot de passe figure parmi les plus utilisés au monde — à éviter absolument.'];
   return { score, label, advice };
+}
+
+// ===== OUTILS DE CALCUL REELS - LOT 2 (13/12/2026, function calling chat) =====
+// Portage EXACT des formules client public/index.html (relues ligne par ligne avant portage) :
+// calculateLoan, calculateVat/getVatRate, calculateSalary, calculateCompoundInterest,
+// calculateDiscount, calculateSplitBill, calculateImc, calculateDateDiff, calculateAverage
+// (moyenne ponderee), calculateSpeedDistanceTime, renderWorldClock (WORLD_CLOCK_ZONES).
+
+function calculateLoanServer(amount, annualRatePercent, months) {
+  const monthlyRate = annualRatePercent / 100 / 12;
+  let monthlyPayment;
+  if (monthlyRate === 0) monthlyPayment = amount / months;
+  else monthlyPayment = amount * monthlyRate * Math.pow(1 + monthlyRate, months) / (Math.pow(1 + monthlyRate, months) - 1);
+  const totalPaid = monthlyPayment * months;
+  const totalInterest = totalPaid - amount;
+  return { monthlyPayment, totalPaid, totalInterest };
+}
+
+// Table des taux par pays, copiee EXACTEMENT depuis le <select id="vatCountry"> de l'outil dedie.
+const VAT_COUNTRY_RATES_SERVER = { 'benin': 18, 'bénin': 18, 'togo': 18, "cote d'ivoire": 18, "côte d'ivoire": 18, 'senegal': 18, 'sénégal': 18, 'cameroun': 19.25, 'nigeria': 7.5, 'ghana': 15, 'france': 20, 'belgique': 21 };
+
+function calculateVatServer(amount, ratePercent, mode) {
+  if (mode === 'ht') {
+    const vatAmount = amount * (ratePercent / 100);
+    return { ht: amount, vatAmount, ttc: amount + vatAmount };
+  }
+  const ht = amount / (1 + ratePercent / 100);
+  const vatAmount = amount - ht;
+  return { ht, vatAmount, ttc: amount };
+}
+
+function calculateSalaryServer(mode, amount, chargesRatePercent) {
+  let brut, net;
+  if (mode === 'brutToNet') { brut = amount; net = brut * (1 - chargesRatePercent / 100); }
+  else { net = amount; brut = net / (1 - chargesRatePercent / 100); }
+  return { brut, net, charges: brut - net };
+}
+
+function calculateCompoundInterestServer(capital, monthly, rateAnnualPercent, years) {
+  const months = Math.round(years * 12);
+  const rMonthly = rateAnnualPercent / 100 / 12;
+  let fv;
+  if (rMonthly === 0) fv = capital + monthly * months;
+  else fv = capital * Math.pow(1 + rMonthly, months) + monthly * ((Math.pow(1 + rMonthly, months) - 1) / rMonthly);
+  const totalInvested = capital + monthly * months;
+  return { finalValue: fv, totalInvested, interestEarned: fv - totalInvested };
+}
+
+function calculateDiscountServer(original, percents) {
+  let price = original;
+  for (const p of percents) price = price * (1 - p / 100);
+  return { finalPrice: price, saved: original - price };
+}
+
+function calculateSplitBillServer(total, people, tipPercent) {
+  const tipAmount = total * (tipPercent / 100);
+  const totalWithTip = total + tipAmount;
+  return { totalWithTip, tipAmount, perPerson: totalWithTip / people };
+}
+
+function calculateImcServer(weightKg, heightCm) {
+  const heightM = heightCm / 100;
+  const imc = weightKg / (heightM * heightM);
+  let categorie;
+  if (imc < 18.5) categorie = 'Insuffisance pondérale';
+  else if (imc < 25) categorie = 'Corpulence normale';
+  else if (imc < 30) categorie = 'Surpoids';
+  else categorie = 'Obésité';
+  return { imc, categorie };
+}
+
+function calculateDateDiffServer(fromStr, toStr) {
+  const from = new Date(fromStr + 'T00:00:00');
+  const to = new Date(toStr + 'T00:00:00');
+  if (isNaN(from.getTime()) || isNaN(to.getTime())) return null;
+  if (to < from) return null;
+  let years = to.getFullYear() - from.getFullYear();
+  let months = to.getMonth() - from.getMonth();
+  let days = to.getDate() - from.getDate();
+  if (days < 0) {
+    months -= 1;
+    const prevMonth = new Date(to.getFullYear(), to.getMonth(), 0);
+    days += prevMonth.getDate();
+  }
+  if (months < 0) { years -= 1; months += 12; }
+  const totalDays = Math.round((to - from) / 86400000);
+  return { years, months, days, totalDays };
+}
+
+function calculateAverageServer(grades) {
+  let sumPonderee = 0, sumCoef = 0;
+  for (const g of grades) { sumPonderee += g.note * g.coef; sumCoef += g.coef; }
+  if (sumCoef === 0) return null;
+  const moyenne = sumPonderee / sumCoef;
+  let mention = 'Ajourné(e)';
+  if (moyenne >= 18) mention = 'Excellent';
+  else if (moyenne >= 16) mention = 'Très Bien';
+  else if (moyenne >= 14) mention = 'Bien';
+  else if (moyenne >= 12) mention = 'Assez Bien';
+  else if (moyenne >= 10) mention = 'Passable';
+  return { moyenne, mention };
+}
+
+function calculateSpeedServer(distanceKm, timeMin, speedKmh) {
+  if (distanceKm !== null && timeMin !== null) return { kind: 'speed', value: distanceKm / (timeMin / 60) };
+  if (distanceKm !== null && speedKmh !== null) { if (speedKmh <= 0) return null; return { kind: 'time', value: (distanceKm / speedKmh) * 60 }; }
+  if (timeMin !== null && speedKmh !== null) return { kind: 'distance', value: speedKmh * (timeMin / 60) };
+  return null;
+}
+
+// Memes fuseaux IANA que WORLD_CLOCK_ZONES (public/index.html), avec mots-cles de detection pour le chat.
+const WORLD_CLOCK_ZONES_SERVER = [
+  { name: 'Cotonou / Porto-Novo', tz: 'Africa/Porto-Novo', keywords: ['cotonou', 'porto-novo', 'porto novo', 'bénin', 'benin'] },
+  { name: 'Paris', tz: 'Europe/Paris', keywords: ['paris', 'france'] },
+  { name: 'Londres', tz: 'Europe/London', keywords: ['londres', 'london', 'angleterre', 'royaume-uni', 'royaume uni'] },
+  { name: 'New York', tz: 'America/New_York', keywords: ['new york', 'new-york'] },
+  { name: 'Los Angeles', tz: 'America/Los_Angeles', keywords: ['los angeles', 'los-angeles'] },
+  { name: 'Dubaï', tz: 'Asia/Dubai', keywords: ['dubai', 'dubaï'] },
+  { name: 'Tokyo', tz: 'Asia/Tokyo', keywords: ['tokyo', 'japon'] },
+  { name: 'Shanghai', tz: 'Asia/Shanghai', keywords: ['shanghai', 'chine'] },
+  { name: 'Johannesburg', tz: 'Africa/Johannesburg', keywords: ['johannesburg', 'afrique du sud'] }
+];
+
+function getWorldClockTimeServer(zone) {
+  const timeStr = new Intl.DateTimeFormat('fr-FR', { timeZone: zone.tz, hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date());
+  const dateStr = new Intl.DateTimeFormat('fr-FR', { timeZone: zone.tz, weekday: 'short', day: '2-digit', month: 'short' }).format(new Date());
+  return { timeStr, dateStr };
 }
 
 // ===== EXECUTEUR DE CODE JS COURT (idées 2+6 fusionnées, 28-29/11/2026, demande de Victor) =====

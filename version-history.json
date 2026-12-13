@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.453",
-  "last_update": "13/12/2026 15:54:04",
+  "current_version": "1.0.454",
+  "last_update": "13/12/2026 20:51:50",
   "history": [
+    {
+      "version": "1.0.454",
+      "date": "13/12/2026 20:51:50",
+      "type": "auto",
+      "changes": "Ajoute le function calling reel pour 10 outils de calcul du menu '+' (pret, TVA, salaire, interets composes, remise, partage facture, IMC, difference de dates, moyenne ponderee, vitesse/distance/temps, heure mondiale)"
+    },
     {
       "version": "1.0.453",
       "date": "13/12/2026 15:54:04",
