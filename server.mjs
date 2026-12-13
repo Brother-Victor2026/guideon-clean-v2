@@ -293,7 +293,12 @@ function isSearchQuery(message) {
 // et non d'un besoin d'information generale sur le web.
 function isPersonalContextQuery(message) {
   const raw = String(message || '');
-  const docTriggerRe = /\bmon\s+(document|cours|contrat|fichier|texte|devoir|pdf|resume|résumé)\b|\bdans\s+mon\s+(document|cours|contrat|fichier|texte|devoir|pdf)\b|\bd['’]apr[eè]s\s+mon\b/i;
+  // Elargi le 13/12/2026 (demande explicite de Victor : "laisse libre les utilisateurs sur leurs
+  // questions") - n'exige plus la formulation exacte "mon document" : declenche des qu'un des mots
+  // lies aux documents personnels apparait, quelle que soit la tournure de phrase ("le document", "ce
+  // fichier", "que dit mon cours", etc.). Sans danger si aucun document pertinent n'existe : la
+  // recherche semantique/mots-cles plus bas n'injecte rien dans ce cas.
+  const docTriggerRe = /\b(document|documents|cours|contrat|contrats|fichier|fichiers|devoir|devoirs|pdf|resume|résumé|resumes|résumés|notes?|rapport|rapports|lettre|lettres|bulletin|bulletins|devis)\b/i;
   if (docTriggerRe.test(raw)) return true;
   const flat = raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const gmailTriggerRe = /\b(mes?\s+mails?|mes?\s+e-?mails?|ma\s+boite\s+mail|ma\s+boite\s+de\s+reception|mon\s+gmail|mes?\s+courriels?)\b/i;
@@ -1442,7 +1447,14 @@ app.post('/api/analytics/curation', async (req, res) => {
 
 app.post('/api/chat', async (req, res) => {
   try {
-    const { message, history, token, model, temperature, session_id, userTime, tone, style, lang, length, deepResearch, deepThink, audioUrl } = req.body;
+    const { message, history, token, model, temperature, session_id, userTime, tone, style, lang, length, deepResearch: deepResearchFlag, deepThink, audioUrl } = req.body;
+    // Function-calling (13/12/2026, demande de Victor) : declenche automatiquement la recherche
+    // approfondie (branche deepResearch deja implementee ci-dessous, jusqu'ici jamais utilisee en
+    // pratique car aucune UI du chat n'envoyait deepResearch=true) des que l'utilisateur la demande
+    // explicitement DANS la conversation elle-meme, sans avoir besoin d'ouvrir l'outil dedie "Recherche
+    // approfondie" de Parametres > IA avancee.
+    const deepResearchTriggerRe = /\brecherche (tres |bien |vraiment )?approfondie\b|\banalyse approfondie\b|\be?tude approfondie\b|\brecherche en profondeur\b|\brapport (detaille|complet) sur\b|\bcompare[sz]? en profondeur\b/i;
+    const deepResearch = deepResearchFlag === true || deepResearchTriggerRe.test(String(message || '').normalize('NFD').replace(/[̀-ͯ]/g, ''));
     let clientGone = false;
     res.on('close', () => { if (!res.writableFinished) clientGone = true; });
     res.setHeader('Content-Type', 'text/event-stream');
@@ -1760,7 +1772,12 @@ try {
   // cherche le document le plus pertinent dans user_documents et on injecte son contenu comme
   // contexte fiable. Declenchement heuristique strict (comme le reste de cette section) pour eviter
   // un appel Supabase a chaque message.
-  const docTriggerRe = /\bmon\s+(document|cours|contrat|fichier|texte|devoir|pdf|resume|résumé)\b|\bdans\s+mon\s+(document|cours|contrat|fichier|texte|devoir|pdf)\b|\bd['’]apr[eè]s\s+mon\b/i;
+  // Elargi le 13/12/2026 (demande explicite de Victor : "laisse libre les utilisateurs sur leurs
+  // questions") - n'exige plus la formulation exacte "mon document" : declenche des qu'un des mots
+  // lies aux documents personnels apparait, quelle que soit la tournure de phrase ("le document", "ce
+  // fichier", "que dit mon cours", etc.). Sans danger si aucun document pertinent n'existe : la
+  // recherche semantique/mots-cles plus bas n'injecte rien dans ce cas.
+  const docTriggerRe = /\b(document|documents|cours|contrat|contrats|fichier|fichiers|devoir|devoirs|pdf|resume|résumé|resumes|résumés|notes?|rapport|rapports|lettre|lettres|bulletin|bulletins|devis)\b/i;
   if (docTriggerRe.test(String(message || ''))) {
     const { data: userDocs } = await sbAdmin.from('user_documents')
       .select('id,title,content,embedding').eq('user_id', String(userId)).order('created_at', { ascending: false }).limit(20);

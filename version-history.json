@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.447",
-  "last_update": "13/12/2026 01:00:55",
+  "current_version": "1.0.448",
+  "last_update": "13/12/2026 01:12:23",
   "history": [
+    {
+      "version": "1.0.448",
+      "date": "13/12/2026 01:12:23",
+      "type": "auto",
+      "changes": "Elargit le declenchement 'Mes documents' a toute formulation + active la recherche approfondie en function calling depuis le chat"
+    },
     {
       "version": "1.0.447",
       "date": "13/12/2026 01:00:55",
