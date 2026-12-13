@@ -298,7 +298,12 @@ function isPersonalContextQuery(message) {
   // lies aux documents personnels apparait, quelle que soit la tournure de phrase ("le document", "ce
   // fichier", "que dit mon cours", etc.). Sans danger si aucun document pertinent n'existe : la
   // recherche semantique/mots-cles plus bas n'injecte rien dans ce cas.
-  const docTriggerRe = /\b(document|documents|cours|contrat|contrats|fichier|fichiers|devoir|devoirs|pdf|resume|résumé|resumes|résumés|notes?|rapport|rapports|lettre|lettres|bulletin|bulletins|devis)\b/i;
+  // Correction le 13/12/2026 (relecture de verification) : "cours", "notes", "rapport" et "lettre"
+  // retires de cette liste - trop ambigus (cours du dollar/change, notes de musique/scolaires sans
+  // lien document, rapport au sens relationnel, lettre de l'alphabet), ils desactivaient a tort la
+  // vraie recherche web sur des questions n'ayant rien a voir avec un document personnel (ex: "quel
+  // est le cours du dollar ?"). Les mots gardes sont specifiques aux documents personnels.
+  const docTriggerRe = /\b(document|documents|contrat|contrats|fichier|fichiers|devoir|devoirs|pdf|resume|résumé|resumes|résumés|bulletin|bulletins|devis)\b/i;
   if (docTriggerRe.test(raw)) return true;
   const flat = raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const gmailTriggerRe = /\b(mes?\s+mails?|mes?\s+e-?mails?|ma\s+boite\s+mail|ma\s+boite\s+de\s+reception|mon\s+gmail|mes?\s+courriels?)\b/i;
@@ -1777,7 +1782,12 @@ try {
   // lies aux documents personnels apparait, quelle que soit la tournure de phrase ("le document", "ce
   // fichier", "que dit mon cours", etc.). Sans danger si aucun document pertinent n'existe : la
   // recherche semantique/mots-cles plus bas n'injecte rien dans ce cas.
-  const docTriggerRe = /\b(document|documents|cours|contrat|contrats|fichier|fichiers|devoir|devoirs|pdf|resume|résumé|resumes|résumés|notes?|rapport|rapports|lettre|lettres|bulletin|bulletins|devis)\b/i;
+  // Correction le 13/12/2026 (relecture de verification) : "cours", "notes", "rapport" et "lettre"
+  // retires de cette liste - trop ambigus (cours du dollar/change, notes de musique/scolaires sans
+  // lien document, rapport au sens relationnel, lettre de l'alphabet), ils desactivaient a tort la
+  // vraie recherche web sur des questions n'ayant rien a voir avec un document personnel (ex: "quel
+  // est le cours du dollar ?"). Les mots gardes sont specifiques aux documents personnels.
+  const docTriggerRe = /\b(document|documents|contrat|contrats|fichier|fichiers|devoir|devoirs|pdf|resume|résumé|resumes|résumés|bulletin|bulletins|devis)\b/i;
   if (docTriggerRe.test(String(message || ''))) {
     const { data: userDocs } = await sbAdmin.from('user_documents')
       .select('id,title,content,embedding').eq('user_id', String(userId)).order('created_at', { ascending: false }).limit(20);

@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.451",
-  "last_update": "13/12/2026 06:05:52",
+  "current_version": "1.0.452",
+  "last_update": "13/12/2026 06:11:44",
   "history": [
+    {
+      "version": "1.0.452",
+      "date": "13/12/2026 06:11:44",
+      "type": "auto",
+      "changes": "Corrige une vraie regression trouvee en relecture de verification : mots trop ambigus dans le declencheur 'Mes documents'"
+    },
     {
       "version": "1.0.451",
       "date": "13/12/2026 06:05:52",
