@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.456",
-  "last_update": "15/12/2026 01:59:12",
+  "current_version": "1.0.457",
+  "last_update": "15/12/2026 07:02:55",
   "history": [
+    {
+      "version": "1.0.457",
+      "date": "15/12/2026 07:02:55",
+      "type": "auto",
+      "changes": "Ajoute le function calling reel pour 3 outils supplementaires (Lot 4) : traducteur, conversion de fuseau horaire, resume de texte"
+    },
     {
       "version": "1.0.456",
       "date": "15/12/2026 01:59:12",
