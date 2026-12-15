@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.457",
-  "last_update": "15/12/2026 07:02:55",
+  "current_version": "1.0.458",
+  "last_update": "15/12/2026 12:00:06",
   "history": [
+    {
+      "version": "1.0.458",
+      "date": "15/12/2026 12:00:06",
+      "type": "auto",
+      "changes": "Ajoute le function calling reel pour le decomposeur d'objectif (Lot 5), SANS creation automatique de rappel"
+    },
     {
       "version": "1.0.457",
       "date": "15/12/2026 07:02:55",
