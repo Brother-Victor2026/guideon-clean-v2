@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.455",
-  "last_update": "13/12/2026 21:00:23",
+  "current_version": "1.0.456",
+  "last_update": "15/12/2026 01:59:12",
   "history": [
+    {
+      "version": "1.0.456",
+      "date": "15/12/2026 01:59:12",
+      "type": "auto",
+      "changes": "Ajoute le function calling reel pour 3 outils supplementaires (Lot 3) : objectif d'epargne, raccourcisseur de lien, verificateur de produit (code-barres)"
+    },
     {
       "version": "1.0.455",
       "date": "13/12/2026 21:00:23",
