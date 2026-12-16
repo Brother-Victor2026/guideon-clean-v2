@@ -67,13 +67,23 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 // modeles differents (20b, qwen) avec leurs propres quotas de 100/jour INDEPENDANTS, non concernes par
 // cette inversion, et ne sont donc pas touches ici (deja Groq-principal/Gemini-secours, inchange).
 async function callGeminiFallback(messages, temperature) {
-  if (!GEMINI_API_KEY) return null;
+  if (!GEMINI_API_KEY) { console.error('callGeminiFallback: GEMINI_API_KEY absente.'); return null; }
   try {
     const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
       method: "POST",
       headers: { "Authorization": `Bearer ${GEMINI_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: "gemini-3.8-flash", messages, temperature: isNaN(temperature) ? 0.7 : temperature, stream: true })
     });
+    // 16/12/2026 : Gemini etant devenu le modele PRINCIPAL (voir commentaire plus haut), un echec ici
+    // bascule desormais TOUT le chat sur Groq (dont le quota gratuit est tombe a 100/jour). On journalise
+    // donc le statut ET le corps de l'erreur (jamais logues avant, l'echec etait totalement silencieux)
+    // pour pouvoir diagnostiquer precisement une panne Gemini au lieu de deviner. Lecture du corps
+    // protegee par son propre try/catch : un flux SSE deja entame peut ne pas etre relisible en texte.
+    if (!r.ok) {
+      let bodyTxt = '';
+      try { bodyTxt = await r.clone().text(); } catch (eBody) { bodyTxt = '(corps illisible: ' + eBody.message + ')'; }
+      console.error('callGeminiFallback: Gemini a refuse la requete - status', r.status, '| corps:', bodyTxt.slice(0, 500));
+    }
     return r.ok ? r : null;
   } catch (e) {
     console.error('callGeminiFallback error:', e.message);
@@ -464,16 +474,16 @@ app.post('/api/login', async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) return res.status(401).json({ error: 'Email et mot de passe requis' });
-    
-    // TEMPORARY DEBUG: Accept victorbossou59@gmail.com directly
-    if (email === 'victorbossou59@gmail.com' && password === 'guideon2006') {
-      const r = await fetch(`${DB}/users?email=eq.${encodeURIComponent(email)}`, { headers: SB });
-      const users = await r.json();
-      if (Array.isArray(users) && users[0]) {
-        return res.json({ token: makeToken(users[0].id, email), name: users[0].name, email, userid: users[0].userid || generateUserId(users[0].id) });
-      }
-    }
-    
+
+    // 16/12/2026 (demande explicite de Victor, autorisation donnee d'avance pour ce type de correctif) :
+    // suppression d'un bloc "TEMPORARY DEBUG" qui acceptait un mot de passe fixe ("guideon2006") pour
+    // l'email victorbossou59@gmail.com SANS jamais verifier le vrai mot de passe stocke - trouve pendant
+    // une verification du fichier pour une autre tache. Risque reel et concret : ce code est dans le
+    // depot GitHub (deja historiquement sujet a des alertes de secrets exposes, voir echanges GitHub/
+    // Groq anterieurs) ; n'importe qui lisant le code aurait pu se connecter au compte de Victor avec ce
+    // mot de passe fixe, quel que soit son vrai mot de passe. Supprime sans remplacement : le chemin de
+    // connexion normal juste en dessous (verification du mot de passe reellement stocke) couvre deja
+    // parfaitement ce compte comme n'importe quel autre utilisateur.
     const r = await fetch(`${DB}/users?email=eq.${encodeURIComponent(email)}`, { headers: SB });
     const users = await r.json();
     if (!Array.isArray(users) || !users[0]) return res.status(401).json({ error: 'Identifiants incorrects' });
@@ -2837,12 +2847,26 @@ const sysContent = (userRealName ? `Prenom reel de l'utilisateur (donnee fiable 
     } else {
       console.error('Gemini (principal) indisponible - bascule vers Groq (modele de secours)...');
       usedFallbackModel = true;
+      // 16/12/2026 (correction suite au constat de Victor - erreur "conversation trop longue" apres
+      // seulement quelques messages) : Groq plafonne a 8000 tokens/minute (TPM) sur ce compte, bien
+      // moins que Gemini (1 000 000 TPM). Envoyer l'historique COMPLET (prevu pour Gemini) a Groq des
+      // la premiere tentative de secours faisait echouer Groq quasi systematiquement des que la
+      // conversation grandissait un peu, meme apres seulement 3-6 messages - confirme dans les logs de
+      // production (erreurs "Rate limit... TPM: Limit 8000, Requested ~7900" juste avant ce correctif).
+      // On construit donc directement un historique reduit (6 derniers messages, meme logique que le
+      // repli "conversation trop longue" plus bas) pour la toute premiere tentative Groq, au lieu
+      // d'attendre un premier echec pour le faire.
+      const shortHistForGroqFallback = hist.slice(-6).filter(h=>h&&h.role&&h.content).map(h => ({ role: h.role, content: h.content }));
+      const groqFallbackMessages = isComplexRequest
+        ? [geminiBodyObj.messages[0], SYSTEM_MSG, ...shortHistForGroqFallback, { role: 'user', content: message }]
+        : [SYSTEM_MSG, ...shortHistForGroqFallback, { role: 'user', content: message }];
+      const groqFallbackBody = JSON.stringify({ ...geminiBodyObj, messages: groqFallbackMessages });
       for (let attempt = 0; attempt < 2; attempt++) {
         if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
         response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
           headers: { "Authorization": `Bearer ${API_KEY}`, "Content-Type": "application/json" },
-          body: geminiBody
+          body: groqFallbackBody
         });
         if (response.ok || response.status !== 503) break;
         console.error(`GROQ 503 (secours, tentative ${attempt + 1}/2) - retry dans 2s...`);
@@ -2889,31 +2913,31 @@ const sysContent = (userRealName ? `Prenom reel de l'utilisateur (donnee fiable 
       // suffit dans la grande majorite des cas a repasser sous la limite.
       const isTooLarge = response.status === 413 || /request too large|tokens per minute|\btpm\b/i.test(errData.error?.message || '');
       if (isTooLarge) {
-        console.error('GEMINI TPM/trop volumineux - nouvelle tentative avec historique reduit.');
+        // 16/12/2026 : on n'arrive dans cette branche que depuis le secours Groq, qui utilise DEJA un
+        // historique reduit (6 derniers messages, voir correction du meme jour plus haut) - retenter
+        // EXACTEMENT la meme requete sur Groq serait un echec garanti et un appel reseau/temps perdus.
+        // On tente directement, en tout dernier recours, Gemini avec ce meme historique reduit (Gemini
+        // ne l'a encore jamais vu, contrairement a Groq qui vient de le refuser).
+        console.error('GROQ (secours) TPM/trop volumineux meme avec historique reduit - dernier recours : Gemini.');
         const shortHist = hist.slice(-6).filter(h=>h&&h.role&&h.content).map(h => ({ role: h.role, content: h.content }));
         const retryMessages = isComplexRequest
           ? [geminiBodyObj.messages[0], SYSTEM_MSG, ...shortHist, { role: 'user', content: message }]
           : [SYSTEM_MSG, ...shortHist, { role: 'user', content: message }];
-        const retryRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: { "Authorization": `Bearer ${API_KEY}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ ...geminiBodyObj, messages: retryMessages })
-        });
-        if (retryRes.ok) {
-          response = retryRes;
+        const lastFallback = await callGeminiFallback(retryMessages, geminiBodyObj.temperature);
+        if (lastFallback) {
+          console.log('\u2705 Bascule Gemini r\u00e9ussie (apr\u00e8s historique r\u00e9duit).');
+          response = lastFallback;
+          usedFallbackModel = true;
         } else {
-          // 11/11/2026 : meme en dernier recours ici (historique deja reduit et Groq refuse encore),
-          // on tente Gemini avant d'abandonner pour de bon - evite un echec sec pour l'utilisateur.
-          const lastFallback = await callGeminiFallback(retryMessages, geminiBodyObj.temperature);
-          if (lastFallback) {
-            console.log('\u2705 Bascule Gemini r\u00e9ussie (apr\u00e8s historique r\u00e9duit).');
-            response = lastFallback;
-            usedFallbackModel = true;
-          } else {
-            res.write(`data: ${JSON.stringify({ error: "Ta conversation est devenue trop longue pour une seule r\u00e9ponse. Essaie d'envoyer un message plus court, ou commence une nouvelle conversation." })}\n\n`);
-            res.end();
-            return;
-          }
+          // 16/12/2026 (demande de Victor) : l'utilisateur doit pouvoir rester sur la meme conversation
+          // aussi longtemps qu'il le souhaite - ce cas (aucun des deux modeles ne peut repondre meme
+          // avec un historique reduit a 6 messages) reste rare et n'est pas une "erreur" de sa part.
+          // Message reformule en suggestion amicale plutot qu'en erreur bloquante, et envoye via une cle
+          // dediee (tooLarge) plutot que le "error" generique prefixe de "Erreur:" cote frontend.
+          const tooLargeMsg = "Cette conversation est devenue vraiment longue et les deux modeles disponibles ont du mal a traiter tout l'historique d'un coup. Tu peux continuer ici en envoyant un message plus court, ou si tu preferes, demarrer une nouvelle conversation pour repartir sur une base plus legere - comme tu veux.";
+          res.write(`data: ${JSON.stringify({ tooLarge: true, error: tooLargeMsg })}\n\n`);
+          res.end();
+          return;
         }
       } else {
         res.write(`data: ${JSON.stringify({ error: errData.error?.message || JSON.stringify(errData) })}\n\n`);
