@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.460",
-  "last_update": "16/12/2026 05:28:36",
+  "current_version": "1.0.461",
+  "last_update": "16/12/2026 05:32:09",
   "history": [
+    {
+      "version": "1.0.461",
+      "date": "16/12/2026 05:32:09",
+      "type": "auto",
+      "changes": "Lot 6 (3/4) : generation reelle de CV / lettre de motivation PDF en function calling"
+    },
     {
       "version": "1.0.460",
       "date": "16/12/2026 05:28:36",
