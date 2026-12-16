@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.463",
-  "last_update": "16/12/2026 11:35:22",
+  "current_version": "1.0.464",
+  "last_update": "16/12/2026 22:17:20",
   "history": [
+    {
+      "version": "1.0.464",
+      "date": "16/12/2026 22:17:20",
+      "type": "auto",
+      "changes": "Inversion quota IA : Gemini en modele principal, Groq en secours"
+    },
     {
       "version": "1.0.463",
       "date": "16/12/2026 11:35:22",

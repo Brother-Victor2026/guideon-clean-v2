@@ -50,6 +50,22 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 // verifie sur la doc officielle Google (ai.google.dev/gemini-api/docs/rate-limits) avec un plafond
 // bien plus large (1 000 000 TPM / 1 500 RPD). Le format de requete/reponse etant compatible OpenAI,
 // on peut reutiliser exactement le meme format de messages et le meme parsing de flux SSE que pour Groq.
+// MISE A JOUR 16/12/2026 (demande explicite de Victor) : Groq a reduit son plan gratuit a partir du
+// 14/12/2026 - confirme sur sa doc officielle (console.groq.com/docs/rate-limits, consultee le
+// 16/12/2026) : 1000->100 requetes/jour ET 30->10 requetes/minute, applique a TOUS les modeles Groq
+// utilises par Guideon (openai/gpt-oss-120b, openai/gpt-oss-20b, qwen/qwen3.8-27b). Le quota gratuit
+// Gemini (1500 RPD) est donc maintenant largement superieur a celui de Groq (100 RPD) pour la
+// generation principale du chat : Gemini devient le modele PRINCIPAL ci-dessous, Groq devient le
+// modele de SECOURS (inverse de l'ancien comportement). Limite honnetement documentee : l'API Gemini
+// ne renvoie aucun en-tete de quota restant (contrairement a Groq qui fournit x-ratelimit-remaining-
+// requests / x-ratelimit-limit-requests, confirme sur le forum officiel Google AI Developers) - le
+// badge de quota du frontend ne s'affichera donc que lorsque la reponse provient du modele de secours
+// Groq, jamais pour Gemini. Cette portee de ce changement est volontairement limitee a CETTE generation
+// de reponse principale (la plus consommatrice de quota, une requete par message utilisateur) ; les
+// autres appels Groq du fichier (titre de conversation, traduction, resume, vision, extraction de
+// donnees pour les outils facture/CV/contrat, planification de l'agent multi-etapes) utilisent des
+// modeles differents (20b, qwen) avec leurs propres quotas de 100/jour INDEPENDANTS, non concernes par
+// cette inversion, et ne sont donc pas touches ici (deja Groq-principal/Gemini-secours, inchange).
 async function callGeminiFallback(messages, temperature) {
   if (!GEMINI_API_KEY) return null;
   try {
@@ -2809,25 +2825,36 @@ const sysContent = (userRealName ? `Prenom reel de l'utilisateur (donnee fiable 
     console.log('🧠 isComplexRequest:', isComplexRequest, '| reasoning_effort envoye:', geminiBodyObj.reasoning_effort || 'aucun');
     const geminiBody = JSON.stringify(geminiBodyObj);
     let response;
-    let usedFallbackModel = false;
+    let usedFallbackModel = false; // true = la reponse utilisee vient du modele de SECOURS (Groq)
     let groqQuotaInfo = null;
     res.write(`data: ${JSON.stringify({ reasoning: "Redaction de la reponse...\n" })}\n\n`);
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
-      response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Authorization": `Bearer ${API_KEY}`, "Content-Type": "application/json" },
-        body: geminiBody
-      });
-      if (response.ok || response.status !== 503) break;
-      console.error(`GEMINI 503 (tentative ${attempt + 1}/2) - retry dans 2s...`);
+    // 16/12/2026 : Gemini est tente EN PREMIER (modele PRINCIPAL, voir commentaire detaille pres de
+    // callGeminiFallback plus haut dans le fichier). S'il echoue (quota, reseau, cle absente), on
+    // bascule sur Groq (modele de SECOURS) avec sa logique de retry existante sur les 503.
+    response = await callGeminiFallback(geminiBodyObj.messages, geminiBodyObj.temperature);
+    if (response) {
+      console.log('✅ Gemini (modele principal) a repondu.');
+    } else {
+      console.error('Gemini (principal) indisponible - bascule vers Groq (modele de secours)...');
+      usedFallbackModel = true;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
+        response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${API_KEY}`, "Content-Type": "application/json" },
+          body: geminiBody
+        });
+        if (response.ok || response.status !== 503) break;
+        console.error(`GROQ 503 (secours, tentative ${attempt + 1}/2) - retry dans 2s...`);
+      }
     }
 
-    console.log('🔍 Groq response status:', response.status);
-    console.log('🔍 Groq response ok:', response.ok);
+    console.log('🔍 reponse finale status:', response.status, '| ok:', response.ok, '| via secours Groq:', usedFallbackModel);
     // Quota reel renvoye par Groq dans ses en-tetes de reponse (documente sur
     // console.groq.com/docs/rate-limits) - jamais invente, affiche tel quel au frontend pour une
-    // transparence honnete sur le quota restant (demande de Victor, 21/11/2026).
+    // transparence honnete sur le quota restant (demande de Victor, 21/11/2026). Gemini ne fournit
+    // aucun en-tete equivalent (confirme sur le forum officiel Google AI Developers) : ce bloc ne
+    // peuplera donc groqQuotaInfo que lorsque la reponse vient effectivement du modele de secours.
     try {
       const remReq = response.headers.get('x-ratelimit-remaining-requests');
       const limReq = response.headers.get('x-ratelimit-limit-requests');
@@ -2837,25 +2864,17 @@ const sysContent = (userRealName ? `Prenom reel de l'utilisateur (donnee fiable 
     } catch (eQuota) {}
     if (!response.ok) {
       const errData = await response.json();
-      console.error("GEMINI ERROR:", JSON.stringify(errData));
+      console.error("REPONSE SECOURS (Groq) ERROR:", JSON.stringify(errData));
       const isQuotaExceeded = response.status === 429 || errData.error?.code === 429;
       if (isQuotaExceeded) {
-        // 11/11/2026 : avant d'abandonner, on tente une bascule vers Gemini (gratuit, quota bien plus
-        // large) - voir callGeminiFallback(). Si Gemini n'est pas configure ou echoue aussi, on retombe
-        // sur l'ancien message de limite atteinte.
-        console.error('GROQ 429 - tentative de bascule vers Gemini...');
-        const fallbackRes = await callGeminiFallback(geminiBodyObj.messages, geminiBodyObj.temperature);
-        if (fallbackRes) {
-          console.log('✅ Bascule Gemini réussie.');
-          response = fallbackRes;
-          usedFallbackModel = true;
-        } else {
-          const { displayTime } = getQuotaResetTime();
-          const quotaMsg = `Vous avez atteint la limite de votre conversation pour aujourd'hui. Revenez vers ${displayTime} pour une nouvelle conversation.`;
-          res.write(`data: ${JSON.stringify({ quotaExceeded: true, error: quotaMsg, resetTime: displayTime, resetAt: resetUTC.toISOString() })}\n\n`);
-          res.end();
-          return;
-        }
+        // Gemini (principal) a deja echoue plus haut pour qu'on en arrive ici : si Groq (secours) est
+        // LUI AUSSI a quota depasse, il n'y a plus aucun modele disponible pour repondre.
+        console.error('GROQ (secours) 429 - plus aucun modele disponible.');
+        const { displayTime } = getQuotaResetTime();
+        const quotaMsg = `Vous avez atteint la limite de votre conversation pour aujourd'hui. Revenez vers ${displayTime} pour une nouvelle conversation.`;
+        res.write(`data: ${JSON.stringify({ quotaExceeded: true, error: quotaMsg, resetTime: displayTime, resetAt: resetUTC.toISOString() })}\n\n`);
+        res.end();
+        return;
       } else {
       const isOverloaded = response.status === 503;
       if (isOverloaded) {
