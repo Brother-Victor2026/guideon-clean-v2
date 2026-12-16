@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.458",
-  "last_update": "15/12/2026 12:00:06",
+  "current_version": "1.0.459",
+  "last_update": "16/12/2026 05:23:41",
   "history": [
+    {
+      "version": "1.0.459",
+      "date": "16/12/2026 05:23:41",
+      "type": "auto",
+      "changes": "Lot 6 (1/4) : generation de QR code reelle en function calling (chat)"
+    },
     {
       "version": "1.0.458",
       "date": "15/12/2026 12:00:06",
