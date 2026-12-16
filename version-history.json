@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.462",
-  "last_update": "16/12/2026 11:27:18",
+  "current_version": "1.0.463",
+  "last_update": "16/12/2026 11:35:22",
   "history": [
+    {
+      "version": "1.0.463",
+      "date": "16/12/2026 11:35:22",
+      "type": "auto",
+      "changes": "Lot 7 : Agent multi-etapes relie au chat en function calling reel"
+    },
     {
       "version": "1.0.462",
       "date": "16/12/2026 11:27:18",

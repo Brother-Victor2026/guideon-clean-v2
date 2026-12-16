@@ -1475,6 +1475,14 @@ app.post('/api/chat', async (req, res) => {
     // approfondie" de Parametres > IA avancee.
     const deepResearchTriggerRe = /\brecherche (tres |bien |vraiment )?approfondie\b|\banalyse approfondie\b|\be?tude approfondie\b|\brecherche en profondeur\b|\brapport (detaille|complet) sur\b|\bcompare[sz]? en profondeur\b/i;
     const deepResearch = deepResearchFlag === true || deepResearchTriggerRe.test(String(message || '').normalize('NFD').replace(/[̀-ͯ]/g, ''));
+    // Function-calling (15/12/2026, Lot 7, demande de Victor) : meme principe que deepResearch
+    // ci-dessus, applique cette fois a l'"Agent multi-etapes" (route dediee /api/agent-task, jusqu'ici
+    // jamais declenchee depuis le chat). Mots-cles volontairement distincts de "objectif" (deja pris
+    // par le decomposeur d'objectif du Lot 5, qui lui exige une date d'echeance) pour qu'aucune
+    // ambiguite ne soit possible entre les deux outils - verifie explicitement par test standalone.
+    const agentTaskTriggerRe = /(?:\b(?:agis|ex[ée]cute[rz]?|r[ée]alise[rz]?|accompli[sz]?|d[ée]compose[rz]?)\b[^:]{0,40})?\b(?:t[âa]che|mission)\s+complexe\b[^:]{0,60}:\s*([\s\S]{10,400})$/i;
+    const agentTaskM = String(message || '').match(agentTaskTriggerRe);
+    const agentTaskGoal = agentTaskM ? agentTaskM[1].trim() : null;
     let clientGone = false;
     res.on('close', () => { if (!res.writableFinished) clientGone = true; });
     res.setHeader('Content-Type', 'text/event-stream');
@@ -1600,6 +1608,86 @@ app.post('/api/chat', async (req, res) => {
       } catch (e) {
         console.error('Erreur recherche approfondie:', e.message);
         searchContextText = "\n\nRedige une reponse tres detaillee et approfondie a partir de tes propres connaissances.";
+      }
+    } else if (agentTaskGoal) {
+      // Agent multi-etapes en function calling (15/12/2026, Lot 7, dernier outil demande par Victor).
+      // Reutilise EXACTEMENT la meme logique (plan -> sous-taches RECHERCHE/REDACTION/CALCUL -> synthese)
+      // que la route dediee /api/agent-task deja en production, avec le meme type de retours de
+      // progression en direct (res.write reasoning) que la branche deepResearch juste au-dessus - meme
+      // architecture etudiee et reprise a l'identique, comme demande.
+      res.write(`data: ${JSON.stringify({ reasoning: "Décomposition de la tâche en sous-tâches...\n" })}\n\n`);
+      try {
+        const planPromptAT = `Objectif de l'utilisateur : "${agentTaskGoal}".\nDecompose cet objectif en 3 a 5 sous-taches concretes, dans l'ordre logique d'execution. Pour chaque sous-tache, indique son TYPE parmi exactement ces 3 valeurs : RECHERCHE (necessite une information a chercher sur le web), REDACTION (necessite d'ecrire/reformuler un texte), CALCUL (necessite un calcul numerique). Reponds UNIQUEMENT au format EXACT suivant, une ligne par sous-tache, sans rien ecrire d'autre :\nTACHE: (description courte et actionnable) | TYPE: (RECHERCHE ou REDACTION ou CALCUL)`;
+        let planRawAT = null;
+        try {
+          const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: planPromptAT }], max_tokens: 600, temperature: 0.4 })
+          });
+          if (r.ok) { const d = await r.json(); planRawAT = d.choices?.[0]?.message?.content || null; }
+        } catch (e) { console.error('agent-task (chat) plan groq:', e.message); }
+        if (!planRawAT && GEMINI_API_KEY) {
+          try {
+            const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+              method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ model: 'gemini-3.8-flash', messages: [{ role: 'user', content: planPromptAT }], max_tokens: 600 })
+            });
+            if (r.ok) { const d = await r.json(); planRawAT = d.choices?.[0]?.message?.content || null; }
+          } catch (e) { console.error('agent-task (chat) plan gemini fallback:', e.message); }
+        }
+        const planLinesAT = (planRawAT || '').split('\n').map(l => l.trim()).filter(Boolean);
+        const subtasksAT = [];
+        for (const line of planLinesAT) {
+          const m = line.match(/TACHE:\s*(.+?)\s*\|\s*TYPE:\s*(RECHERCHE|REDACTION|CALCUL)/i);
+          if (m) subtasksAT.push({ title: m[1].trim().slice(0, 200), type: m[2].toUpperCase() });
+          if (subtasksAT.length >= 5) break;
+        }
+        if (subtasksAT.length === 0) {
+          searchContextText = "\n\nL'utilisateur a demande d'executer une tache complexe en plusieurs etapes, mais la decomposition automatique a echoue. Explique-lui honnetement que tu n'as pas pu decomposer cette demande pour le moment et propose-lui de reessayer avec une description differente ou d'utiliser l'outil dedie \"Agent multi-etapes\" dans Parametres.";
+        } else {
+          res.write(`data: ${JSON.stringify({ reasoning: subtasksAT.length + " sous-tâches identifiées, exécution en cours...\n" })}\n\n`);
+          const selfBaseAT = `${req.protocol}://${req.get('host')}`;
+          let contextSoFarAT = '';
+          for (const task of subtasksAT) {
+            try {
+              if (task.type === 'RECHERCHE') {
+                res.write(`data: ${JSON.stringify({ reasoning: "Recherche : " + task.title + "...\n" })}\n\n`);
+                const r = await fetch(`${selfBaseAT}/api/search`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: task.title }) });
+                const sd = await r.json();
+                task.result = (sd && sd.success && sd.result) ? String(sd.result).slice(0, 1200) : 'Aucune information trouvée sur le web pour cette sous-tâche.';
+              } else if (task.type === 'CALCUL') {
+                const found = detectArithmeticInText(task.title);
+                if (found) {
+                  const result = safeEvalArithmetic(found.expr);
+                  task.result = `${found.label} = ${Math.round(result * 1e6) / 1e6} (calculé réellement, jamais deviné)`;
+                } else {
+                  task.result = 'Aucune expression numérique claire détectée dans cette sous-tâche, étape ignorée (l\'agent ne devine jamais un calcul).';
+                }
+              } else {
+                res.write(`data: ${JSON.stringify({ reasoning: "Rédaction : " + task.title + "...\n" })}\n\n`);
+                const redactionPromptAT = `Objectif global : "${agentTaskGoal}".\nContexte deja etabli par les etapes precedentes : ${contextSoFarAT ? contextSoFarAT.slice(0, 1000) : '(aucun pour l\'instant)'}\n\nRedige le contenu demande pour cette sous-tache precise, de maniere concise (quelques phrases a un court paragraphe) : "${task.title}"`;
+                let red = null;
+                try {
+                  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                    method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: redactionPromptAT }], max_tokens: 500, temperature: 0.5 })
+                  });
+                  if (r.ok) { const d = await r.json(); red = d.choices?.[0]?.message?.content || null; }
+                } catch (e) { console.error('agent-task (chat) redaction groq:', e.message); }
+                task.result = red || 'Impossible de générer ce contenu pour le moment.';
+              }
+            } catch (e) {
+              console.error('agent-task (chat) subtask error:', e.message);
+              task.result = 'Erreur lors de l\'exécution de cette sous-tâche.';
+            }
+            contextSoFarAT += `\n- ${task.title} : ${task.result}`;
+          }
+          res.write(`data: ${JSON.stringify({ reasoning: "Synthèse finale...\n" })}\n\n`);
+          searchContextText = "\n\nRESULTAT REEL DE L'AGENT MULTI-ETAPES (chaque sous-tache listee ci-dessous a ete REELLEMENT executee - recherche web, calcul verifie, ou redaction - exactement comme le fait l'outil dedie \"Agent multi-etapes\") pour l'objectif \"" + agentTaskGoal + "\" :\n" + contextSoFarAT.slice(0, 5000) + "\n\nRedige une synthese finale claire et directement utilisable en francais qui reunit ces resultats en une reponse complete a l'objectif initial. Si une sous-tache a echoue ou n'a rien donne de concret, dis-le honnetement plutot que d'inventer.";
+        }
+      } catch (e) {
+        console.error('Erreur agent multi-etapes (chat):', e.message);
+        searchContextText = "\n\nL'utilisateur a demande d'executer une tache complexe en plusieurs etapes, mais une erreur est survenue. Explique-le-lui honnetement et propose-lui de reessayer.";
       }
     } else if (isPersonalContextQuery(message)) {
       // Rien a faire ici : le bloc plus bas (documents personnels / Gmail) injectera le vrai contexte
