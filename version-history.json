@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.461",
-  "last_update": "16/12/2026 05:32:09",
+  "current_version": "1.0.462",
+  "last_update": "16/12/2026 11:27:18",
   "history": [
+    {
+      "version": "1.0.462",
+      "date": "16/12/2026 11:27:18",
+      "type": "auto",
+      "changes": "Lot 6 (4/4, dernier) : generation reelle de contrat (bail/prestation) PDF en function calling"
+    },
     {
       "version": "1.0.461",
       "date": "16/12/2026 05:32:09",
