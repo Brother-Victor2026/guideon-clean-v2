@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.459",
-  "last_update": "16/12/2026 05:23:41",
+  "current_version": "1.0.460",
+  "last_update": "16/12/2026 05:28:36",
   "history": [
+    {
+      "version": "1.0.460",
+      "date": "16/12/2026 05:28:36",
+      "type": "auto",
+      "changes": "Lot 6 (2/4) : generation reelle de facture/devis PDF en function calling"
+    },
     {
       "version": "1.0.459",
       "date": "16/12/2026 05:23:41",
