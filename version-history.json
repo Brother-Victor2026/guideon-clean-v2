@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.466",
-  "last_update": "17/12/2026 05:44:45",
+  "current_version": "1.0.467",
+  "last_update": "17/12/2026 05:47:28",
   "history": [
+    {
+      "version": "1.0.467",
+      "date": "17/12/2026 05:47:28",
+      "type": "auto",
+      "changes": "UX reflexion : repliee en lien \"Voir le raisonnement\" au lieu de disparaitre"
+    },
     {
       "version": "1.0.466",
       "date": "17/12/2026 05:44:45",
