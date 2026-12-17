@@ -66,6 +66,24 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 // donnees pour les outils facture/CV/contrat, planification de l'agent multi-etapes) utilisent des
 // modeles differents (20b, qwen) avec leurs propres quotas de 100/jour INDEPENDANTS, non concernes par
 // cette inversion, et ne sont donc pas touches ici (deja Groq-principal/Gemini-secours, inchange).
+//
+// CORRECTION DU 17/12/2026 (constat direct en production, pas une supposition) : l'hypothese ci-dessus
+// ("Gemini 1500 RPD") venait de la page generique ai.google.dev/gemini-api/docs/rate-limits, qui ne
+// precise pas la limite PAR MODELE. Les logs Render des 16 et 17/12/2026 montrent que l'API Gemini
+// elle-meme refuse les requetes avec : "Quota exceeded for metric:
+// generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model:
+// gemini-3.8-flash, description: Generate content requests per day limit exceeded" - soit seulement
+// 20 requetes/jour gratuites pour CE modele precis, confirme independamment par plusieurs signalements
+// sur le forum officiel Google AI Developers (discuss.ai.google.dev, decembre 2026, ex. "Gemini 3.8
+// Flash Free Tier 20 RPD Is Too Limited"). Groq, meme reduit a 100/jour, est donc 5x plus genereux que
+// Gemini pour ce modele. Consequence observee : Gemini epuise son quota en quelques messages a peine,
+// ce qui expliquait a la fois le badge de quota qui semblait "ne pas avoir change" (il affiche en realite
+// le quota Groq, sollicite tres souvent car Gemini tombe vite a court), le crash "resetUTC is not
+// defined" (les deux modeles finissant par etre epuises le meme jour), et l'echec silencieux des outils
+// facture/contrat (leur extraction interroge aussi Groq puis Gemini, voir extractInvoiceDataServer /
+// extractContractDataServer plus bas, et echouait silencieusement quand les deux etaient a sec). On
+// revient donc a Groq en modele PRINCIPAL et Gemini en SECOURS (comportement d'avant le 16/12/2026),
+// voir le bloc dans /api/chat plus bas pour le detail de la nouvelle logique.
 async function callGeminiFallback(messages, temperature) {
   if (!GEMINI_API_KEY) { console.error('callGeminiFallback: GEMINI_API_KEY absente.'); return null; }
   try {
@@ -74,11 +92,10 @@ async function callGeminiFallback(messages, temperature) {
       headers: { "Authorization": `Bearer ${GEMINI_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: "gemini-3.8-flash", messages, temperature: isNaN(temperature) ? 0.7 : temperature, stream: true })
     });
-    // 16/12/2026 : Gemini etant devenu le modele PRINCIPAL (voir commentaire plus haut), un echec ici
-    // bascule desormais TOUT le chat sur Groq (dont le quota gratuit est tombe a 100/jour). On journalise
-    // donc le statut ET le corps de l'erreur (jamais logues avant, l'echec etait totalement silencieux)
-    // pour pouvoir diagnostiquer precisement une panne Gemini au lieu de deviner. Lecture du corps
-    // protegee par son propre try/catch : un flux SSE deja entame peut ne pas etre relisible en texte.
+    // 17/12/2026 : Gemini est de nouveau le modele de SECOURS (voir correction du 17/12/2026 plus haut).
+    // On journalise le statut ET le corps de l'erreur (utile pour confirmer un quota Gemini epuise sans
+    // deviner) pour pouvoir diagnostiquer precisement une panne Gemini au lieu de deviner. Lecture du
+    // corps protegee par son propre try/catch : un flux SSE deja entame peut ne pas etre relisible en texte.
     if (!r.ok) {
       let bodyTxt = '';
       try { bodyTxt = await r.clone().text(); } catch (eBody) { bodyTxt = '(corps illisible: ' + eBody.message + ')'; }
@@ -2875,50 +2892,37 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
     console.log('🧠 isComplexRequest:', isComplexRequest, '| reasoning_effort envoye:', geminiBodyObj.reasoning_effort || 'aucun');
     const geminiBody = JSON.stringify(geminiBodyObj);
     let response;
-    let usedFallbackModel = false; // true = la reponse utilisee vient du modele de SECOURS (Groq)
+    let usedFallbackModel = false; // true = la reponse utilisee vient du modele de SECOURS (Gemini)
     let groqQuotaInfo = null;
     res.write(`data: ${JSON.stringify({ reasoning: "Redaction de la reponse...\n" })}\n\n`);
-    // 16/12/2026 : Gemini est tente EN PREMIER (modele PRINCIPAL, voir commentaire detaille pres de
-    // callGeminiFallback plus haut dans le fichier). S'il echoue (quota, reseau, cle absente), on
-    // bascule sur Groq (modele de SECOURS) avec sa logique de retry existante sur les 503.
-    response = await callGeminiFallback(geminiBodyObj.messages, geminiBodyObj.temperature);
-    if (response) {
-      console.log('✅ Gemini (modele principal) a repondu.');
-    } else {
-      console.error('Gemini (principal) indisponible - bascule vers Groq (modele de secours)...');
-      usedFallbackModel = true;
-      // 16/12/2026 (correction suite au constat de Victor - erreur "conversation trop longue" apres
-      // seulement quelques messages) : Groq plafonne a 8000 tokens/minute (TPM) sur ce compte, bien
-      // moins que Gemini (1 000 000 TPM). Envoyer l'historique COMPLET (prevu pour Gemini) a Groq des
-      // la premiere tentative de secours faisait echouer Groq quasi systematiquement des que la
-      // conversation grandissait un peu, meme apres seulement 3-6 messages - confirme dans les logs de
-      // production (erreurs "Rate limit... TPM: Limit 8000, Requested ~7900" juste avant ce correctif).
-      // On construit donc directement un historique reduit (6 derniers messages, meme logique que le
-      // repli "conversation trop longue" plus bas) pour la toute premiere tentative Groq, au lieu
-      // d'attendre un premier echec pour le faire.
-      const shortHistForGroqFallback = hist.slice(-6).filter(h=>h&&h.role&&h.content).map(h => ({ role: h.role, content: h.content }));
-      const groqFallbackMessages = isComplexRequest
-        ? [geminiBodyObj.messages[0], SYSTEM_MSG, ...shortHistForGroqFallback, { role: 'user', content: message }]
-        : [SYSTEM_MSG, ...shortHistForGroqFallback, { role: 'user', content: message }];
-      const groqFallbackBody = JSON.stringify({ ...geminiBodyObj, messages: groqFallbackMessages });
-      for (let attempt = 0; attempt < 2; attempt++) {
-        if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
-        response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: { "Authorization": `Bearer ${API_KEY}`, "Content-Type": "application/json" },
-          body: groqFallbackBody
-        });
-        if (response.ok || response.status !== 503) break;
-        console.error(`GROQ 503 (secours, tentative ${attempt + 1}/2) - retry dans 2s...`);
-      }
+    // 17/12/2026 (correction - voir le commentaire date du 17/12/2026 pres de callGeminiFallback plus
+    // haut pour le constat complet) : Groq redevient le modele PRINCIPAL, Gemini redevient le modele de
+    // SECOURS. On garde la correction du 16/12/2026 (historique reduit aux 6 derniers messages pour
+    // eviter le plafond Groq de 8000 tokens/minute) des la toute premiere tentative, et non plus
+    // seulement en secours.
+    const shortHistForGroq = hist.slice(-6).filter(h=>h&&h.role&&h.content).map(h => ({ role: h.role, content: h.content }));
+    const groqMessages = isComplexRequest
+      ? [geminiBodyObj.messages[0], SYSTEM_MSG, ...shortHistForGroq, { role: 'user', content: message }]
+      : [SYSTEM_MSG, ...shortHistForGroq, { role: 'user', content: message }];
+    const groqBody = JSON.stringify({ ...geminiBodyObj, messages: groqMessages });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
+      response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${API_KEY}`, "Content-Type": "application/json" },
+        body: groqBody
+      });
+      if (response.ok || response.status !== 503) break;
+      console.error(`GROQ 503 (principal, tentative ${attempt + 1}/2) - retry dans 2s...`);
     }
 
-    console.log('🔍 reponse finale status:', response.status, '| ok:', response.ok, '| via secours Groq:', usedFallbackModel);
+    console.log('🔍 reponse Groq (principal) status:', response.status, '| ok:', response.ok);
     // Quota reel renvoye par Groq dans ses en-tetes de reponse (documente sur
     // console.groq.com/docs/rate-limits) - jamais invente, affiche tel quel au frontend pour une
-    // transparence honnete sur le quota restant (demande de Victor, 21/11/2026). Gemini ne fournit
-    // aucun en-tete equivalent (confirme sur le forum officiel Google AI Developers) : ce bloc ne
-    // peuplera donc groqQuotaInfo que lorsque la reponse vient effectivement du modele de secours.
+    // transparence honnete sur le quota restant (demande de Victor, 21/11/2026). Capture faite ici sur
+    // la reponse Groq elle-meme (reussie ou non), avant un eventuel basculement sur Gemini qui ne
+    // fournit lui aucun en-tete equivalent (confirme sur le forum officiel Google AI Developers) : ce
+    // badge ne s'affichera donc que lorsque Groq (principal) a effectivement traite la requete.
     try {
       const remReq = response.headers.get('x-ratelimit-remaining-requests');
       const limReq = response.headers.get('x-ratelimit-limit-requests');
@@ -2927,63 +2931,48 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
       }
     } catch (eQuota) {}
     if (!response.ok) {
-      const errData = await response.json();
-      console.error("REPONSE SECOURS (Groq) ERROR:", JSON.stringify(errData));
-      const isQuotaExceeded = response.status === 429 || errData.error?.code === 429;
-      if (isQuotaExceeded) {
-        // Gemini (principal) a deja echoue plus haut pour qu'on en arrive ici : si Groq (secours) est
-        // LUI AUSSI a quota depasse, il n'y a plus aucun modele disponible pour repondre.
-        console.error('GROQ (secours) 429 - plus aucun modele disponible.');
-        const { displayTime } = getQuotaResetTime();
-        const quotaMsg = `Vous avez atteint la limite de votre conversation pour aujourd'hui. Revenez vers ${displayTime} pour une nouvelle conversation.`;
-        res.write(`data: ${JSON.stringify({ quotaExceeded: true, error: quotaMsg, resetTime: displayTime, resetAt: resetUTC.toISOString() })}\n\n`);
-        res.end();
-        return;
+      const errData = await response.json().catch(() => ({}));
+      console.error("REPONSE GROQ (principal) ERROR:", JSON.stringify(errData));
+      const groqStatus = response.status;
+      console.error('Groq (principal) indisponible - bascule vers Gemini (modele de secours)...');
+      response = await callGeminiFallback(geminiBodyObj.messages, geminiBodyObj.temperature);
+      if (response) {
+        console.log('✅ Gemini (secours) a repondu.');
+        usedFallbackModel = true;
       } else {
-      const isOverloaded = response.status === 503;
-      if (isOverloaded) {
-        res.write(`data: ${JSON.stringify({ overloaded: true, error: "Guid\u00e9on est momentan\u00e9ment surcharg\u00e9. R\u00e9essayez dans quelques secondes." })}\n\n`);
-        res.end();
-        return;
-      }
-      // "Request too large ... tokens per minute (TPM)" (signale par Victor le 08/11/2026, capture
-      // d'ecran montrant l'erreur brute du fournisseur affichee telle quelle dans le chat) : la
-      // conversation (historique + message) depasse le quota de tokens par minute du modele. On
-      // retente UNE fois avec un historique reduit (les 6 derniers messages) avant d'abandonner -
-      // suffit dans la grande majorite des cas a repasser sous la limite.
-      const isTooLarge = response.status === 413 || /request too large|tokens per minute|\btpm\b/i.test(errData.error?.message || '');
-      if (isTooLarge) {
-        // 16/12/2026 : on n'arrive dans cette branche que depuis le secours Groq, qui utilise DEJA un
-        // historique reduit (6 derniers messages, voir correction du meme jour plus haut) - retenter
-        // EXACTEMENT la meme requete sur Groq serait un echec garanti et un appel reseau/temps perdus.
-        // On tente directement, en tout dernier recours, Gemini avec ce meme historique reduit (Gemini
-        // ne l'a encore jamais vu, contrairement a Groq qui vient de le refuser).
-        console.error('GROQ (secours) TPM/trop volumineux meme avec historique reduit - dernier recours : Gemini.');
-        const shortHist = hist.slice(-6).filter(h=>h&&h.role&&h.content).map(h => ({ role: h.role, content: h.content }));
-        const retryMessages = isComplexRequest
-          ? [geminiBodyObj.messages[0], SYSTEM_MSG, ...shortHist, { role: 'user', content: message }]
-          : [SYSTEM_MSG, ...shortHist, { role: 'user', content: message }];
-        const lastFallback = await callGeminiFallback(retryMessages, geminiBodyObj.temperature);
-        if (lastFallback) {
-          console.log('\u2705 Bascule Gemini r\u00e9ussie (apr\u00e8s historique r\u00e9duit).');
-          response = lastFallback;
-          usedFallbackModel = true;
-        } else {
+        // Groq (principal) ET Gemini (secours) ont tous les deux echoue : plus aucun modele disponible.
+        console.error('GEMINI (secours) indisponible lui aussi - plus aucun modele disponible.');
+        const isQuotaExceeded = groqStatus === 429 || errData.error?.code === 429;
+        if (isQuotaExceeded) {
+          const { resetUTC, displayTime } = getQuotaResetTime();
+          const quotaMsg = `Vous avez atteint la limite de votre conversation pour aujourd'hui. Revenez vers ${displayTime} pour une nouvelle conversation.`;
+          res.write(`data: ${JSON.stringify({ quotaExceeded: true, error: quotaMsg, resetTime: displayTime, resetAt: resetUTC.toISOString() })}\n\n`);
+          res.end();
+          return;
+        }
+        const isOverloaded = groqStatus === 503;
+        if (isOverloaded) {
+          res.write(`data: ${JSON.stringify({ overloaded: true, error: "Guid\u00e9on est momentan\u00e9ment surcharg\u00e9. R\u00e9essayez dans quelques secondes." })}\n\n`);
+          res.end();
+          return;
+        }
+        // "Request too large ... tokens per minute (TPM)" (signale par Victor le 08/11/2026) : la
+        // conversation (historique + message) depasse le quota de tokens par minute de Groq, et Gemini
+        // (secours, historique complet envoye juste au-dessus) a quand meme echoue lui aussi.
+        const isTooLarge = groqStatus === 413 || /request too large|tokens per minute|\btpm\b/i.test(errData.error?.message || '');
+        if (isTooLarge) {
           // 16/12/2026 (demande de Victor) : l'utilisateur doit pouvoir rester sur la meme conversation
-          // aussi longtemps qu'il le souhaite - ce cas (aucun des deux modeles ne peut repondre meme
-          // avec un historique reduit a 6 messages) reste rare et n'est pas une "erreur" de sa part.
-          // Message reformule en suggestion amicale plutot qu'en erreur bloquante, et envoye via une cle
-          // dediee (tooLarge) plutot que le "error" generique prefixe de "Erreur:" cote frontend.
+          // aussi longtemps qu'il le souhaite - message reformule en suggestion amicale plutot qu'en
+          // erreur bloquante, envoye via une cle dediee (tooLarge) plutot que le "error" generique
+          // prefixe de "Erreur:" cote frontend.
           const tooLargeMsg = "Cette conversation est devenue vraiment longue et les deux modeles disponibles ont du mal a traiter tout l'historique d'un coup. Tu peux continuer ici en envoyant un message plus court, ou si tu preferes, demarrer une nouvelle conversation pour repartir sur une base plus legere - comme tu veux.";
           res.write(`data: ${JSON.stringify({ tooLarge: true, error: tooLargeMsg })}\n\n`);
           res.end();
           return;
         }
-      } else {
         res.write(`data: ${JSON.stringify({ error: errData.error?.message || JSON.stringify(errData) })}\n\n`);
         res.end();
         return;
-      }
       }
     }
 

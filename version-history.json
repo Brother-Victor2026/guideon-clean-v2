@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.467",
-  "last_update": "17/12/2026 05:47:28",
+  "current_version": "1.0.468",
+  "last_update": "17/12/2026 20:53:53",
   "history": [
+    {
+      "version": "1.0.468",
+      "date": "17/12/2026 20:53:53",
+      "type": "auto",
+      "changes": "Correction majeure : Groq redevient principal (Gemini n'offre que 20 req/jour sur gemini-3.8-flash, pas 1500), fix crash resetUTC, fix barre de saisie bloquee apres erreur, fix retour aux Parametres apres rafraichissement"
+    },
     {
       "version": "1.0.467",
       "date": "17/12/2026 05:47:28",
