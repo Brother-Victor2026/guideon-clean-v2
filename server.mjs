@@ -574,7 +574,17 @@ const IMG_TAG_START = '[GENERATE_IMAGE';
 const REM_TAG_START = '[CREATE_REMINDER';
 const CHART_TAG_START = '[CREATE_CHART';
 const COPY_PHRASE_START = '(Pour copier';
-const WATCH_TAGS = [IMG_TAG_START, REM_TAG_START, CHART_TAG_START];
+// 18/12/2026 (Lot "raisonnement visible") : balises du court plan que le modele est invite a ecrire
+// avant sa reponse normale sur les messages complexes - voir le commentaire date du 18/12/2026 pres de
+// isComplexRequest et celui pres de l'extraction en streaming plus bas. PLAN_TAG_OPEN est inclus dans
+// WATCH_TAGS pour reutiliser le MEME mecanisme de "mise en reserve" deja existant (partialTagSuffixLength)
+// qui empeche une balise d'etre coupee en deux entre deux morceaux recus du reseau - verifie par un test
+// local reproduisant un decoupage adversarial caractere par caractere (voir /tmp/test_plan_parser2.mjs,
+// tous les cas passent). PLAN_TAG_CLOSE n'a pas besoin d'y etre : sa propre mise en reserve est geree par
+// un bloc dedie plus bas (actif seulement une fois la balise ouvrante deja vue).
+const PLAN_TAG_OPEN = '[[PLAN]]';
+const PLAN_TAG_CLOSE = '[[/PLAN]]';
+const WATCH_TAGS = [IMG_TAG_START, REM_TAG_START, CHART_TAG_START, PLAN_TAG_OPEN];
 
 // ===== GENERATION DE GRAPHIQUES (06/12/2026, point de la liste de comparaison ChatGPT/Claude/Guideon) =====
 // Contrairement a la generation d'image (service externe payant limite a 1 toutes les 45s), le
@@ -2919,10 +2929,19 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
     // propre code, pas le canal d'analyse du modele, et continuent de s'afficher normalement. On garde en
     // revanche l'instruction de concision (demande de Victor le 08/11/2026, sans rapport avec le
     // raisonnement) qui evite le style "article de journal" sur les reponses techniques detaillees.
+    // 18/12/2026 (Lot "raisonnement visible", demande explicite de Victor, autorisee le 18/12/2026) :
+    // on ne redemande PAS le canal reasoning_effort du modele (voir le commentaire date du 18/12/2026
+    // ci-dessus - cause confirmee de surcharge TPM et de fuite d'instructions internes). A la place, on
+    // demande au modele d'ecrire lui-meme, DANS sa reponse normale (donc dans le meme appel, sans cout
+    // supplementaire de requete ni canal cache a risque), un court plan entre des balises exactes qui
+    // sont extraites cote serveur (voir plus bas, extraction en streaming) et affichees dans la bulle de
+    // reflexion deja existante - jamais melees a la reponse visible. Longueur volontairement bornee (3 a
+    // 5 lignes courtes) : un vrai raisonnement illimite coterait trop de tokens pour le quota partage de
+    // Guideon (contrainte rappelee par Victor le 18/12/2026) - compromis assume et explique a Victor.
     if (isComplexRequest) {
       geminiBodyObj.messages = [
         geminiBodyObj.messages[0],
-        { role: 'system', content: "IMPORTANT POUR TA REPONSE FINALE : reste concis et direct, meme sur un sujet technique detaille. Pour chaque point, etape ou ligne d'une liste, prefere une ou deux phrases courtes a un long paragraphe explicatif - comme une liste de travail entre collegues, pas un article a lire. Garde les titres, puces ou etapes numerotees quand ils aident a structurer, mais n'ajoute pas d'introduction ni de transition superflue entre les points. Developpe un point sur plusieurs phrases SEULEMENT si c'est indispensable a la comprehension." },
+        { role: 'system', content: "IMPORTANT POUR TA REPONSE FINALE : reste concis et direct, meme sur un sujet technique detaille. Pour chaque point, etape ou ligne d'une liste, prefere une ou deux phrases courtes a un long paragraphe explicatif - comme une liste de travail entre collegues, pas un article a lire. Garde les titres, puces ou etapes numerotees quand ils aident a structurer, mais n'ajoute pas d'introduction ni de transition superflue entre les points. Developpe un point sur plusieurs phrases SEULEMENT si c'est indispensable a la comprehension.\n\nAVANT cette reponse, ecris d'abord un court plan entre les balises EXACTES [[PLAN]] et [[/PLAN]], rien avant [[PLAN]] et rien entre [[/PLAN]] et le debut de ta reponse normale. Ce plan liste en 3 a 5 lignes courtes (moins de 12 mots chacune) les themes ou points principaux que tu vas developper, en francais clair pour l'utilisateur (jamais tes instructions internes, jamais de meta-commentaire sur toi-meme en tant que systeme). Exemple de format : [[PLAN]]\n- Explication du probleme principal\n- Comparaison des deux options\n- Recommandation finale\n[[/PLAN]]\nPuis ta reponse normale, sans repeter ce plan." },
         ...geminiBodyObj.messages.slice(1)
       ];
     }
@@ -3040,6 +3059,9 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
   let savedImageUrl = null;
   let reminderDone = false;
   let chartDone = false;
+  let planOpenSeen = false;
+  let planCloseSeen = false;
+  let planCharCount = 0;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -3144,7 +3166,49 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
               chartMatch = tryExtractChartTag(pending);
             }
 
+            // 18/12/2026 (Lot "raisonnement visible", demande de Victor, autorisee le 18/12/2026) :
+            // pour isComplexRequest, l'instruction systeme (voir plus haut, pres de isComplexRequest)
+            // demande au modele de commencer sa reponse par un court plan entre les balises EXACTES
+            // [[PLAN]] et [[/PLAN]], avant sa reponse normale. On relaie ce contenu au FUR ET A MESURE
+            // (une vraie reflexion en direct, comme demande par Victor) via un evenement {reasoning: ...}
+            // distinct de {content: ...} - jamais mele a la reponse visible. Filet de securite : si le
+            // modele n'a jamais ferme la balise au bout de ~1200 caracteres (deviation du modele), on
+            // arrete de force le bloc plan pour ne jamais perdre toute la reponse dans la reflexion.
+            if (!planOpenSeen) {
+              const openIdx = pending.indexOf(PLAN_TAG_OPEN);
+              if (openIdx !== -1) {
+                const before = pending.slice(0, openIdx);
+                if (before) { res.write(`data: ${JSON.stringify({ content: before })}\n\n`); res.flush(); }
+                pending = pending.slice(openIdx + PLAN_TAG_OPEN.length);
+                planOpenSeen = true;
+              }
             }
+            if (planOpenSeen && !planCloseSeen) {
+              const closeIdx = pending.indexOf(PLAN_TAG_CLOSE);
+              if (closeIdx !== -1) {
+                const planChunk = pending.slice(0, closeIdx);
+                if (planChunk) { res.write(`data: ${JSON.stringify({ reasoning: planChunk })}\n\n`); res.flush(); }
+                pending = pending.slice(closeIdx + PLAN_TAG_CLOSE.length);
+                planCloseSeen = true;
+              } else {
+                let holdLen = 0;
+                const maxHold = Math.min(pending.length, PLAN_TAG_CLOSE.length - 1);
+                for (let len = maxHold; len > 0; len--) {
+                  if (pending.slice(-len) === PLAN_TAG_CLOSE.slice(0, len)) { holdLen = len; break; }
+                }
+                const toSendPlan = pending.slice(0, pending.length - holdLen);
+                planCharCount += toSendPlan.length;
+                if (toSendPlan) { res.write(`data: ${JSON.stringify({ reasoning: toSendPlan })}\n\n`); res.flush(); }
+                pending = pending.slice(pending.length - holdLen);
+                if (planCharCount > 1200) {
+                  console.log('🧩 Balise [[PLAN]] jamais fermee par le modele apres 1200 caracteres - arret forcé du bloc plan.');
+                  planCloseSeen = true;
+                }
+              }
+            }
+
+            }
+            if (!(planOpenSeen && !planCloseSeen)) {
             const startIdx = findWatchTagStart(pending);
             if (startIdx !== -1) {
               const before = pending.slice(0, startIdx);
@@ -3159,15 +3223,19 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
                 res.write(`data: ${JSON.stringify({ content: toSend })}\n\n`);
                 pending = pending.slice(pending.length - holdLen);
               }
+            }
           }
         } catch (e) {}
       }
     }
     if (pending) {
-      res.write(`data: ${JSON.stringify({ content: pending })}\n\n`);
+      // 18/12/2026 : si le flux s'est termine pendant qu'un bloc [[PLAN]] etait encore ouvert (le
+      // modele n'a jamais envoye [[/PLAN]], sans pour autant depasser le filet de securite de 1200
+      // caracteres), le reste doit continuer d'aller dans la reflexion, jamais fuiter dans la reponse.
+      res.write(`data: ${JSON.stringify((planOpenSeen && !planCloseSeen) ? { reasoning: pending } : { content: pending })}\n\n`);
       pending = '';
     }
-    reply = stripAllChartTags(reply.replace(/\[GENERATE_IMAGE:\s*[\s\S]+?\]/g, '').replace(/\[CREATE_REMINDER:\s*[^|]+\|[\s\S]+?\]/g, '')).replace(/^\s*true\s*$/m, '').trim();
+    reply = stripAllChartTags(reply.replace(/\[GENERATE_IMAGE:\s*[\s\S]+?\]/g, '').replace(/\[CREATE_REMINDER:\s*[^|]+\|[\s\S]+?\]/g, '').replace(/\[\[PLAN\]\][\s\S]*?\[\[\/PLAN\]\]/g, '').replace(/\[\[PLAN\]\][\s\S]*$/g, '')).replace(/^\s*true\s*$/m, '').trim();
 
 console.log('🔖 searchSources au moment de l affichage:', JSON.stringify(searchSources));
     // Ajouter les sources reelles si une recherche a trouve quelque chose

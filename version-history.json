@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.472",
-  "last_update": "18/12/2026 20:56:45",
+  "current_version": "1.0.473",
+  "last_update": "18/12/2026 21:02:56",
   "history": [
+    {
+      "version": "1.0.473",
+      "date": "18/12/2026 21:02:56",
+      "type": "auto",
+      "changes": "Ajoute le raisonnement visible, en direct, par thèmes (autorisé par Victor le 18/12/2026)"
+    },
     {
       "version": "1.0.472",
       "date": "18/12/2026 20:56:45",
