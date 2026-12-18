@@ -2927,9 +2927,22 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
     // SECOURS. On garde la correction du 16/12/2026 (historique reduit aux 6 derniers messages pour
     // eviter le plafond Groq de 8000 tokens/minute) des la toute premiere tentative, et non plus
     // seulement en secours.
+    // 18/12/2026 (correction critique decouverte en analysant les logs de production apres le fix du
+    // raisonnement - le probleme de lenteur/413 persistait encore) : geminiBodyObj.messages[0] EST
+    // SYSTEM_MSG lui-meme (reassigne plus haut en [SYSTEM_MSG, consigne de concision, ...historique] pour
+    // isComplexRequest, mais l'index 0 reste toujours SYSTEM_MSG). La ligne ci-dessous envoyait donc
+    // [SYSTEM_MSG, SYSTEM_MSG, ...] a Groq - le enorme prompt systeme (environ 6000 a 7000 tokens a lui
+    // seul, mesure directement dans ce fichier) ENVOYE EN DOUBLE des qu'un message depasse 15 mots
+    // (isComplexRequest), ce qui explique exactement les requetes a 14503/14368 tokens vues dans les logs
+    // du 18/12/2026 a 09:26-09:28 UTC (pres du double de la limite Groq de 8000 TPM, et quasiment le
+    // double des requetes non-complexes qui elles tournaient deja autour de 8000-8100). C'etait une vraie
+    // erreur de code (copier-coller de l'index 0 au lieu de l'index 1, la consigne de concision), pas un
+    // choix voulu - corrige ici : on envoie SYSTEM_MSG une seule fois, suivi de la consigne de concision
+    // (geminiBodyObj.messages[1], qui n'existe que si isComplexRequest est vrai, ce qui est deja le cas
+    // dans cette branche) a la place du doublon.
     const shortHistForGroq = hist.slice(-6).filter(h=>h&&h.role&&h.content).map(h => ({ role: h.role, content: h.content }));
     const groqMessages = isComplexRequest
-      ? [geminiBodyObj.messages[0], SYSTEM_MSG, ...shortHistForGroq, { role: 'user', content: message }]
+      ? [SYSTEM_MSG, geminiBodyObj.messages[1], ...shortHistForGroq, { role: 'user', content: message }]
       : [SYSTEM_MSG, ...shortHistForGroq, { role: 'user', content: message }];
     const groqBody = JSON.stringify({ ...geminiBodyObj, messages: groqMessages });
     for (let attempt = 0; attempt < 2; attempt++) {

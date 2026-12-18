@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.470",
-  "last_update": "18/12/2026 10:13:27",
+  "current_version": "1.0.471",
+  "last_update": "18/12/2026 10:48:24",
   "history": [
+    {
+      "version": "1.0.471",
+      "date": "18/12/2026 10:48:24",
+      "type": "auto",
+      "changes": "Correction critique : le prompt systeme etait envoye EN DOUBLE a Groq sur tout message de plus de 15 mots"
+    },
     {
       "version": "1.0.470",
       "date": "18/12/2026 10:13:27",
