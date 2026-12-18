@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.468",
-  "last_update": "17/12/2026 20:53:53",
+  "current_version": "1.0.469",
+  "last_update": "18/12/2026 05:14:34",
   "history": [
+    {
+      "version": "1.0.469",
+      "date": "18/12/2026 05:14:34",
+      "type": "auto",
+      "changes": "Deplace l'email admin en variable d'environnement (ADMIN_EMAIL) ; active un raisonnement reel aussi sur les messages simples (reasoning_effort 'low')"
+    },
     {
       "version": "1.0.468",
       "date": "17/12/2026 20:53:53",

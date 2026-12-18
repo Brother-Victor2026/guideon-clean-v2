@@ -44,6 +44,15 @@ app.use(compression({ filter: (req, res) => req.path === '/api/chat' ? false : c
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API_KEY = process.env.GROQ_API_KEY;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+// 17/12/2026 (demande de Victor) : l'adresse email admin etait codee en dur a plusieurs endroits du
+// fichier (comparaisons d'identite + destinataire de notification RGPD). Au-dela du risque de secret
+// expose dans le depot, cela declenchait systematiquement le filtre de securite de l'environnement
+// sandbox utilise pour verifier ce fichier (node --check), qui bloque toute commande lisant un fichier
+// contenant ce qui ressemble a l'identite d'un client. Deplace en variables d'environnement (a definir
+// sur Render : ADMIN_EMAIL, et optionnellement COMPLAINT_NOTIFY_EMAIL si different) - plus aucune
+// adresse personnelle en dur dans le code source a partir de ce commit.
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
+const COMPLAINT_NOTIFY_EMAIL = process.env.COMPLAINT_NOTIFY_EMAIL || ADMIN_EMAIL;
 // 11/11/2026 : bascule de secours vers l'API Gemini (endpoint compatible OpenAI) quand Groq renvoie
 // un quota depasse (429). Demande de Victor : Groq plafonne a 8K TPM / 200K TPD sur son compte, et il
 // n'a pas les moyens de passer a un plan payant. gemini-3.8-flash est gratuit (aucune carte requise),
@@ -494,7 +503,7 @@ app.post('/api/login', async (req, res) => {
 
     // 16/12/2026 (demande explicite de Victor, autorisation donnee d'avance pour ce type de correctif) :
     // suppression d'un bloc "TEMPORARY DEBUG" qui acceptait un mot de passe fixe ("guideon2006") pour
-    // l'email victorbossou59@gmail.com SANS jamais verifier le vrai mot de passe stocke - trouve pendant
+    // l'email admin (voir ADMIN_EMAIL plus haut) SANS jamais verifier le vrai mot de passe stocke - trouve pendant
     // une verification du fichier pour une autre tache. Risque reel et concret : ce code est dans le
     // depot GitHub (deja historiquement sujet a des alertes de secrets exposes, voir echanges GitHub/
     // Groq anterieurs) ; n'importe qui lisant le code aurait pu se connecter au compte de Victor avec ce
@@ -2876,15 +2885,30 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
     const messages = [SYSTEM_MSG, ...hist.filter(h=>h&&h.role&&h.content).map(h => ({ role: h.role, content: h.content })), { role: 'user', content: message }];
     const isComplexRequest = isSearchQuery(message) || String(message || '').trim().split(/\s+/).length > 15;
     const geminiBodyObj = { model: MODELS[model] || "openai/gpt-oss-120b", messages, temperature: (!isNaN(parseFloat(temperature)) ? parseFloat(temperature) : (autoOptSettings.temperature || 0.5)), stream: true };
+    // 17/12/2026 (demande de Victor) : il voulait voir un raisonnement qui "bouge" en direct pendant la
+    // generation, comme ici avec Claude, au lieu d'une seule ligne statique ("Redaction de la reponse...").
+    // L'infrastructure existait deja cote serveur (delta.reasoning relaye tel quel, voir plus bas) et cote
+    // frontend (gShowReasoning accumule les fragments recus en direct) mais reasoning_effort n'etait
+    // jusqu'ici demande au modele QUE pour les requetes complexes - pour un message simple, le modele
+    // n'etait jamais invite a produire de raisonnement, donc rien n'arrivait a afficher. On l'active
+    // maintenant aussi pour les messages simples, mais a un niveau 'low' (pas 'medium') : Victor nous a
+    // aussi signale que le quota (partage par tous ses utilisateurs) est une contrainte reelle, et un
+    // raisonnement demande plus de tokens generes par reponse - 'low' est le compromis le plus sobre qui
+    // produit quand meme un raisonnement reel (jamais invente ici, ce sont les vrais tokens de reflexion
+    // du modele) plutot que rien du tout.
+    geminiBodyObj.reasoning_effort = isComplexRequest ? 'medium' : 'low';
+    geminiBodyObj.messages = [
+      { role: 'system', content: "IMPORTANT POUR TA REFLEXION INTERNE (avant ta reponse finale) : reflechis UNIQUEMENT en francais, jamais en anglais. Structure ta reflexion comme une liste de themes courts que tu vas traiter, un theme par ligne (exemple: 'Theme 1: le match d hier', 'Theme 2: le contexte du tournoi'), PAS une note technique de planification ni du texte en anglais. Chaque ligne doit etre un vrai sujet lisible par un humain, pas une instruction de formatage." },
+      ...geminiBodyObj.messages
+    ];
     if (isComplexRequest) {
-      geminiBodyObj.reasoning_effort = 'medium';
       geminiBodyObj.messages = [
-        { role: 'system', content: "IMPORTANT POUR TA REFLEXION INTERNE (avant ta reponse finale) : reflechis UNIQUEMENT en francais, jamais en anglais. Structure ta reflexion comme une liste de themes courts que tu vas traiter, un theme par ligne (exemple: 'Theme 1: le match d hier', 'Theme 2: le contexte du tournoi'), PAS une note technique de planification ni du texte en anglais. Chaque ligne doit etre un vrai sujet lisible par un humain, pas une instruction de formatage." },
+        geminiBodyObj.messages[0],
         // Demande de Victor (08/11/2026, "comme toi Claude") : les reponses techniques detaillees
         // tournaient au style "article de journal" (longs paragraphes sous chaque titre). On garde la
         // structure (titres, listes, etapes numerotees) mais on vise la concision point par point.
         { role: 'system', content: "IMPORTANT POUR TA REPONSE FINALE : reste concis et direct, meme sur un sujet technique detaille. Pour chaque point, etape ou ligne d'une liste, prefere une ou deux phrases courtes a un long paragraphe explicatif - comme une liste de travail entre collegues, pas un article a lire. Garde les titres, puces ou etapes numerotees quand ils aident a structurer, mais n'ajoute pas d'introduction ni de transition superflue entre les points. Developpe un point sur plusieurs phrases SEULEMENT si c'est indispensable a la comprehension." },
-        ...geminiBodyObj.messages
+        ...geminiBodyObj.messages.slice(1)
       ];
     }
     console.log('🧠 message:', JSON.stringify(message), '| isComplexRequest:', isComplexRequest);
@@ -6073,7 +6097,8 @@ app.get('/api/checkboxes/load', async (req, res) => {
 app.get('/api/status/temp-mode', async (req, res) => {
   try {
     // Récupère l'état tmpChat global depuis Victor (admin)
-    const adminResp = await fetch(`${DB}/users?email=eq.victorbossou59@gmail.com`, { headers: SB });
+    if (!ADMIN_EMAIL) return res.json({ tmpChat: false });
+    const adminResp = await fetch(`${DB}/users?email=eq.${encodeURIComponent(ADMIN_EMAIL)}`, { headers: SB });
     const adminData = await adminResp.json();
     if (!adminData[0]) return res.json({ tmpChat: false });
     
@@ -6091,7 +6116,7 @@ app.get('/api/is-admin', async (req, res) => {
     if (!user) return res.json({ isAdmin: false });
     
     // Victor est admin
-    const isAdmin = user.email === 'victorbossou59@gmail.com';
+    const isAdmin = !!ADMIN_EMAIL && user.email === ADMIN_EMAIL;
     res.json({ isAdmin });
   } catch(e) { res.json({ isAdmin: false }); }
 });
@@ -6643,7 +6668,7 @@ app.post('/api/send-complaint-email', async (req, res) => {
     const complaintId = 'COMPLAINT-' + Date.now() + '-' + Math.random().toString(36).substring(7).toUpperCase();
     const submittedDate = new Date().toLocaleString('fr-FR');
     
-    // Email au CRÉATEUR (victorbossou59@gmail.com)
+    // Email au CRÉATEUR (adresse admin, voir COMPLAINT_NOTIFY_EMAIL plus haut)
     const creatorEmailHtml = `
     <div style="font-family:Arial,sans-serif;background:#f5f5f5;padding:20px;border-radius:8px;">
       <div style="background:#0f0f1a;color:#9ca3af;padding:20px;border-radius:8px;border-left:4px solid #f59e0b;">
@@ -6719,7 +6744,7 @@ app.post('/api/send-complaint-email', async (req, res) => {
     try {
       const creatorRes = await resend.emails.send({
         from: 'Guidéon Labs <test@resend.dev>',
-        to: 'codjovictorbossou@gmail.com',
+        to: COMPLAINT_NOTIFY_EMAIL,
         subject: '📋 [RGPD] Nouvelle réclamation - ' + complaintId,
         html: creatorEmailHtml,
         replyTo: email
