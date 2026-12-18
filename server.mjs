@@ -2885,35 +2885,38 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
     const messages = [SYSTEM_MSG, ...hist.filter(h=>h&&h.role&&h.content).map(h => ({ role: h.role, content: h.content })), { role: 'user', content: message }];
     const isComplexRequest = isSearchQuery(message) || String(message || '').trim().split(/\s+/).length > 15;
     const geminiBodyObj = { model: MODELS[model] || "openai/gpt-oss-120b", messages, temperature: (!isNaN(parseFloat(temperature)) ? parseFloat(temperature) : (autoOptSettings.temperature || 0.5)), stream: true };
-    // 17/12/2026 (demande de Victor) : il voulait voir un raisonnement qui "bouge" en direct pendant la
-    // generation, comme ici avec Claude, au lieu d'une seule ligne statique ("Redaction de la reponse...").
-    // L'infrastructure existait deja cote serveur (delta.reasoning relaye tel quel, voir plus bas) et cote
-    // frontend (gShowReasoning accumule les fragments recus en direct) mais reasoning_effort n'etait
-    // jusqu'ici demande au modele QUE pour les requetes complexes - pour un message simple, le modele
-    // n'etait jamais invite a produire de raisonnement, donc rien n'arrivait a afficher. On l'active
-    // maintenant aussi pour les messages simples, mais a un niveau 'low' (pas 'medium') : Victor nous a
-    // aussi signale que le quota (partage par tous ses utilisateurs) est une contrainte reelle, et un
-    // raisonnement demande plus de tokens generes par reponse - 'low' est le compromis le plus sobre qui
-    // produit quand meme un raisonnement reel (jamais invente ici, ce sont les vrais tokens de reflexion
-    // du modele) plutot que rien du tout.
-    geminiBodyObj.reasoning_effort = isComplexRequest ? 'medium' : 'low';
-    geminiBodyObj.messages = [
-      { role: 'system', content: "IMPORTANT POUR TA REFLEXION INTERNE (avant ta reponse finale) : reflechis UNIQUEMENT en francais, jamais en anglais. Structure ta reflexion comme une liste de themes courts que tu vas traiter, un theme par ligne (exemple: 'Theme 1: le match d hier', 'Theme 2: le contexte du tournoi'), PAS une note technique de planification ni du texte en anglais. Chaque ligne doit etre un vrai sujet lisible par un humain, pas une instruction de formatage." },
-      ...geminiBodyObj.messages
-    ];
+    // 18/12/2026 (correction d'urgence - annule le changement du 17/12/2026 ci-dessus, confirme par les
+    // logs de production ET par la documentation officielle d'OpenAI, pas une supposition) :
+    // 1) Mettre reasoning_effort sur CHAQUE message (meme 'low') faisait depasser le plafond Groq de
+    //    8000 tokens/minute SYSTEMATIQUEMENT : logs de ce matin, chaque requete refusee avec "Request
+    //    too large ... TPM: Limit 8000, Requested 8300 a 8700" - avant ce changement, l'historique
+    //    reduit a 6 messages passait deja tout juste sous la limite (~7900), le raisonnement en plus a
+    //    fait systematiquement deborder. C'est la cause directe des reponses tres lentes et du retour du
+    //    message "conversation devenue trop longue" signales par Victor le 18/12/2026.
+    // 2) Le contenu expose etait de toute facon le MAUVAIS canal : gpt-oss (via Groq) expose son "canal
+    //    d'analyse" brut (chain-of-thought interne), et le guide officiel d'OpenAI pour gpt-oss
+    //    (developers.openai.com/cookbook/articles/gpt-oss/handle-raw-cot) dit explicitement de ne JAMAIS
+    //    afficher ce canal brut tel quel a l'utilisateur final : il peut reveler des instructions internes
+    //    non destinees a etre vues (confirme par Victor via capture d'ecran - le raisonnement affiche
+    //    contenait litteralement des instructions systeme comme "Should not mention internal rules"), et
+    //    ne suit pas forcement les consignes de langue/structure donnees au modele (demontre aussi par
+    //    Victor : raisonnement en anglais malgre la consigne stricte "reflechis UNIQUEMENT en francais").
+    //    OpenAI recommande a la place un modele "resumeur" separe si on veut un raisonnement affichable -
+    //    piste a evaluer separement avec Victor (cout : un appel IA supplementaire par message).
+    // On revient donc entierement a l'etat d'avant le 17/12/2026 : pas de reasoning_effort demande, pas
+    // de raisonnement brut relaye au frontend. Les vraies etapes reelles des outils multi-etapes (agent,
+    // recherche approfondie...) ne sont PAS concernees : ce sont des messages de statut ecrits par notre
+    // propre code, pas le canal d'analyse du modele, et continuent de s'afficher normalement. On garde en
+    // revanche l'instruction de concision (demande de Victor le 08/11/2026, sans rapport avec le
+    // raisonnement) qui evite le style "article de journal" sur les reponses techniques detaillees.
     if (isComplexRequest) {
       geminiBodyObj.messages = [
         geminiBodyObj.messages[0],
-        // Demande de Victor (08/11/2026, "comme toi Claude") : les reponses techniques detaillees
-        // tournaient au style "article de journal" (longs paragraphes sous chaque titre). On garde la
-        // structure (titres, listes, etapes numerotees) mais on vise la concision point par point.
         { role: 'system', content: "IMPORTANT POUR TA REPONSE FINALE : reste concis et direct, meme sur un sujet technique detaille. Pour chaque point, etape ou ligne d'une liste, prefere une ou deux phrases courtes a un long paragraphe explicatif - comme une liste de travail entre collegues, pas un article a lire. Garde les titres, puces ou etapes numerotees quand ils aident a structurer, mais n'ajoute pas d'introduction ni de transition superflue entre les points. Developpe un point sur plusieurs phrases SEULEMENT si c'est indispensable a la comprehension." },
         ...geminiBodyObj.messages.slice(1)
       ];
     }
     console.log('🧠 message:', JSON.stringify(message), '| isComplexRequest:', isComplexRequest);
-    console.log('🧠 isComplexRequest:', isComplexRequest, '| reasoning_effort envoye:', geminiBodyObj.reasoning_effort || 'aucun');
-    console.log('🧠 isComplexRequest:', isComplexRequest, '| reasoning_effort envoye:', geminiBodyObj.reasoning_effort || 'aucun');
     const geminiBody = JSON.stringify(geminiBodyObj);
     let response;
     let usedFallbackModel = false; // true = la reponse utilisee vient du modele de SECOURS (Gemini)
@@ -3028,10 +3031,16 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
         if (d === '[DONE]') continue;
         try {
           const parsed = JSON.parse(d);
+          // 18/12/2026 : on ne demande plus reasoning_effort (voir le commentaire date du 18/12/2026 plus
+          // haut), donc ce champ ne devrait normalement plus jamais arriver. Garde par securite (defense
+          // en profondeur) : si le fournisseur en envoie quand meme, on ne le relaie PLUS au frontend (le
+          // guide officiel d'OpenAI pour gpt-oss interdit d'afficher ce canal brut a l'utilisateur final -
+          // confirme par Victor, qui y a vu des instructions systeme internes). On se contente de le
+          // journaliser cote serveur pour pouvoir constater si ca se reproduit.
           const reasoningChunk = parsed.choices?.[0]?.delta?.reasoning;
-          if (reasoningChunk) {
-            if (!reasoningSeenThisRequest) { console.log('🧠 premier fragment de raisonnement recu pour cette requete'); reasoningSeenThisRequest = true; }
-            res.write(`data: ${JSON.stringify({ reasoning: reasoningChunk })}\n\n`);
+          if (reasoningChunk && !reasoningSeenThisRequest) {
+            console.log('🧠 fragment de raisonnement brut recu malgre reasoning_effort non demande (non relaye au frontend)');
+            reasoningSeenThisRequest = true;
           }
           const content = parsed.choices?.[0]?.delta?.content;
           if (content) {

@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.469",
-  "last_update": "18/12/2026 05:14:34",
+  "current_version": "1.0.470",
+  "last_update": "18/12/2026 10:13:27",
   "history": [
+    {
+      "version": "1.0.470",
+      "date": "18/12/2026 10:13:27",
+      "type": "auto",
+      "changes": "Annule le raisonnement live (regression TPM + fuite consignes) et corrige la position du lien replie"
+    },
     {
       "version": "1.0.469",
       "date": "18/12/2026 05:14:34",
