@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.471",
-  "last_update": "18/12/2026 10:48:24",
+  "current_version": "1.0.472",
+  "last_update": "18/12/2026 20:56:45",
   "history": [
+    {
+      "version": "1.0.472",
+      "date": "18/12/2026 20:56:45",
+      "type": "auto",
+      "changes": "Corrige une recherche web inutile declenchee par les messages facture/devis/contrat/CV"
+    },
     {
       "version": "1.0.471",
       "date": "18/12/2026 10:48:24",

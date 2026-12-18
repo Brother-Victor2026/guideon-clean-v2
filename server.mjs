@@ -300,6 +300,16 @@ function isSearchQuery(message) {
   const mFlat = m.normalize('NFD').replace(/[̀-ͯ]/g, '');
   if (/^(dis|salut|coucou|hey|bonjour|bonsoir|yo|ok|d'accord)\s*,?\s*guideon\b/.test(mFlat) || /^guideon\s*[!.?]*$/.test(mFlat.trim())) return false;
   if (/\b(quel|quelle|quels|quelles)\s+(est|sont)\s+(mon|ma|mes|notre|nos)\b/.test(m)) return false;
+  // 18/12/2026 (bug signale par Victor, confirme dans les logs de production du 18/12/2026 14:14:45 UTC -
+  // "🔍 Search query: facture: Client Jean Dupont...") : un message de generation de facture/devis/CV/
+  // lettre/contrat contient presque toujours un nom de client capitalise (ex: "Jean Dupont"), ce qui
+  // declenchait a tort l'heuristique "deux mots avec Majuscule = nom propre a rechercher" plus bas
+  // (ligne ~336) et lancait une VRAIE recherche web inutile avant le traitement normal de l'outil
+  // (facture/contrat/CV, plus bas dans le fichier) - temps perdu et bruit dans la reflexion affichee a
+  // l'utilisateur ("Recherche web en cours..." sur un message qui n'a rien a chercher). Ces messages
+  // suivent tous le meme format "mot-cle ... texte libre : contenu" ; on les exclut ici de la recherche
+  // web, quel que soit leur contenu.
+  if (/\b(facture|devis|contrat\s+de\s+(?:bail|location|prestation)|curriculum\s+vitae|\bcv\b|lettre\s+de\s+motivation)\b[^:]{0,60}:/i.test(m)) return false;
   // Questions d'opinion / reflexion personnelle (philosophie, sens de la vie, gouts, avis) : jamais de
   // recherche web, meme si elles contiennent des mots comme "quel est" ou "est" (ex : "quel est la plus
   // belle chose dans le monde"). Ce ne sont pas des faits verifiables, donc pas de sources a afficher.
