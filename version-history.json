@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.478",
-  "last_update": "19/12/2026 16:13:28",
+  "current_version": "1.0.479",
+  "last_update": "19/12/2026 21:03:25",
   "history": [
+    {
+      "version": "1.0.479",
+      "date": "19/12/2026 21:03:26",
+      "type": "auto",
+      "changes": "Fixe max_tokens=4096 sur l'appel Groq principal pour reduire la pression TPM"
+    },
     {
       "version": "1.0.478",
       "date": "19/12/2026 16:13:28",

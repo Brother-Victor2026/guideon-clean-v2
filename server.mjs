@@ -2960,7 +2960,18 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
     const hist = dbHistory.length > 0 ? dbHistory : (history || []);
     const messages = [SYSTEM_MSG, ...hist.filter(h=>h&&h.role&&h.content).map(h => ({ role: h.role, content: h.content })), { role: 'user', content: message }];
     const isComplexRequest = isSearchQuery(message) || String(message || '').trim().split(/\s+/).length > 15;
-    const geminiBodyObj = { model: MODELS[model] || "openai/gpt-oss-120b", messages, temperature: (!isNaN(parseFloat(temperature)) ? parseFloat(temperature) : (autoOptSettings.temperature || 0.5)), stream: true };
+    // 19/12/2026 (demande de Victor - 429 TPM persistants meme sur un seul message isole) : max_tokens
+    // n'etait JAMAIS fixe pour cet appel principal. D'apres la doc Groq (vague sur le mecanisme exact)
+    // et plusieurs sources tierces independantes, ainsi que l'incident du 18/12/2026 juste en dessous
+    // (reasoning_effort faisait monter "Requested" a 8300-8700, bien au-dela du prompt seul) : la limite
+    // TPM de Groq semble reserver par avance le plafond de reponse demande, pas seulement les tokens
+    // du prompt. Sans max_tokens, Groq applique un plafond implicite (potentiellement tres eleve pour
+    // ce modele), ce qui gonflerait "Requested" inutilement. 4096 est largement suffisant pour une
+    // reponse de conversation normale (tres au-dessus de ce qu'une reponse structuree en points depasse
+    // en pratique) - une balise de surveillance (finish_reason) a ete ajoutee plus bas pour detecter
+    // immediatement toute troncature si cette valeur s'averait trop basse, auquel cas il faudra la
+    // relever (comme deja fait pour l'analyse d'image, voir plus bas : 900 -> 3000 -> 6000).
+    const geminiBodyObj = { model: MODELS[model] || "openai/gpt-oss-120b", messages, temperature: (!isNaN(parseFloat(temperature)) ? parseFloat(temperature) : (autoOptSettings.temperature || 0.5)), stream: true, max_tokens: 4096 };
     // 18/12/2026 (correction d'urgence - annule le changement du 17/12/2026 ci-dessus, confirme par les
     // logs de production ET par la documentation officielle d'OpenAI, pas une supposition) :
     // 1) Mettre reasoning_effort sur CHAQUE message (meme 'low') faisait depasser le plafond Groq de
@@ -3163,6 +3174,7 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
   let planOpenSeen = false;
   let planCloseSeen = false;
   let planCharCount = 0;
+  let lastFinishReason = null; // 19/12/2026 : surveillance de troncature suite a l'ajout de max_tokens ci-dessus (observabilite uniquement, aucun changement de comportement)
 
     while (true) {
       const { done, value } = await reader.read();
@@ -3183,6 +3195,8 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
           // guide officiel d'OpenAI pour gpt-oss interdit d'afficher ce canal brut a l'utilisateur final -
           // confirme par Victor, qui y a vu des instructions systeme internes). On se contente de le
           // journaliser cote serveur pour pouvoir constater si ca se reproduit.
+          const fr = parsed.choices?.[0]?.finish_reason;
+          if (fr) lastFinishReason = fr;
           const reasoningChunk = parsed.choices?.[0]?.delta?.reasoning;
           if (reasoningChunk && !reasoningSeenThisRequest) {
             console.log('🧠 fragment de raisonnement brut recu malgre reasoning_effort non demande (non relaye au frontend)');
@@ -3345,6 +3359,9 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
       console.log(planOpenSeen
         ? '✅ Balise [[PLAN]] detectee et extraite pour ce message (modele: ' + respondingModel + ').'
         : '⚠️ Balise [[PLAN]] JAMAIS recue pour ce message isComplexRequest (modele: ' + respondingModel + ') - le modele n a pas suivi la consigne du plan.');
+    }
+    if (lastFinishReason === 'length') {
+      console.error('⚠️ Reponse potentiellement tronquee par max_tokens=4096 (finish_reason=length, modele: ' + respondingModel + ', longueur reply=' + reply.length + ' caracteres) - si ca se reproduit, remonter cette valeur.');
     }
     reply = stripAllChartTags(reply.replace(/\[GENERATE_IMAGE:\s*[\s\S]+?\]/g, '').replace(/\[CREATE_REMINDER:\s*[^|]+\|[\s\S]+?\]/g, '').replace(/\[\[PLAN\]\][\s\S]*?\[\[\/PLAN\]\]/g, '').replace(/\[\[PLAN\]\][\s\S]*$/g, '')).replace(/^\s*true\s*$/m, '').trim();
 
