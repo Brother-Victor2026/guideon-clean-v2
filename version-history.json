@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.474",
-  "last_update": "19/12/2026 06:07:24",
+  "current_version": "1.0.475",
+  "last_update": "19/12/2026 06:29:55",
   "history": [
+    {
+      "version": "1.0.475",
+      "date": "19/12/2026 06:29:55",
+      "type": "auto",
+      "changes": "Ajoute 2 modeles de secours supplementaires (Groq gpt-oss-20b + Cloudflare Workers AI)"
+    },
     {
       "version": "1.0.474",
       "date": "19/12/2026 06:07:24",

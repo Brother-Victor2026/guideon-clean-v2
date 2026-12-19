@@ -44,6 +44,15 @@ app.use(compression({ filter: (req, res) => req.path === '/api/chat' ? false : c
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API_KEY = process.env.GROQ_API_KEY;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+// 19/12/2026 (demande de Victor - augmenter le quota gratuit de Guideon) : Cloudflare Workers AI comme
+// 3e modele de secours, voir callCloudflareFallback plus bas. Compte cree par Victor le 19/12/2026,
+// Account ID recupere via le connecteur Cloudflare (mcp__Cloudflare__whoami / GET /accounts), jamais
+// suppose. Documentation officielle verifiee le jour meme : endpoint OpenAI-compatible
+// /ai/v1/chat/completions (developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/),
+// 10 000 Neurons gratuits par jour, reinitialises a 00:00 UTC
+// (developers.cloudflare.com/workers-ai/platform/pricing/).
+const CF_API_TOKEN = process.env.CF_API_TOKEN;
+const CF_ACCOUNT_ID = process.env.CF_ACCOUNT_ID;
 // 17/12/2026 (demande de Victor) : l'adresse email admin etait codee en dur a plusieurs endroits du
 // fichier (comparaisons d'identite + destinataire de notification RGPD). Au-dela du risque de secret
 // expose dans le depot, cela declenchait systematiquement le filtre de securite de l'environnement
@@ -113,6 +122,36 @@ async function callGeminiFallback(messages, temperature) {
     return r.ok ? r : null;
   } catch (e) {
     console.error('callGeminiFallback error:', e.message);
+    return null;
+  }
+}
+// 19/12/2026 (demande explicite de Victor, compte Cloudflare cree le jour meme) : Cloudflare Workers AI
+// comme 3e modele de secours, insere AVANT Gemini dans la chaine (voir /api/chat plus bas) car son quota
+// gratuit (10 000 Neurons/jour, reinitialise a 00:00 UTC - developers.cloudflare.com/workers-ai/platform/
+// pricing/) est largement superieur aux 20 requetes/jour de Gemini : autant preserver le quota tres
+// limite de Gemini pour le tout dernier recours. Modele choisi : @cf/zai-org/glm-4.7-flash, confirme
+// disponible sur le plan gratuit Workers AI (changelog officiel du 28/07/2026 - developers.cloudflare.com/
+// changelog/post/2026-07-28-models-require-workers-paid/, qui liste explicitement les modeles restant
+// gratuits), rapide et multilingue (documentation officielle du modele). Endpoint OpenAI-compatible
+// verifie sur developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/ : meme format de
+// requete/reponse en streaming que Groq et Gemini ci-dessus (delta.choices[0].delta.content), donc
+// reutilise directement la meme boucle de lecture du flux plus bas, sans code de parsing supplementaire.
+async function callCloudflareFallback(messages, temperature) {
+  if (!CF_API_TOKEN || !CF_ACCOUNT_ID) { console.error('callCloudflareFallback: CF_API_TOKEN ou CF_ACCOUNT_ID absent.'); return null; }
+  try {
+    const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/v1/chat/completions`, {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${CF_API_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "@cf/zai-org/glm-4.7-flash", messages, temperature: isNaN(temperature) ? 0.7 : temperature, stream: true })
+    });
+    if (!r.ok) {
+      let bodyTxt = '';
+      try { bodyTxt = await r.clone().text(); } catch (eBody) { bodyTxt = '(corps illisible: ' + eBody.message + ')'; }
+      console.error('callCloudflareFallback: Cloudflare a refuse la requete - status', r.status, '| corps:', bodyTxt.slice(0, 500));
+    }
+    return r.ok ? r : null;
+  } catch (e) {
+    console.error('callCloudflareFallback error:', e.message);
     return null;
   }
 }
@@ -2948,7 +2987,11 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
     console.log('🧠 message:', JSON.stringify(message), '| isComplexRequest:', isComplexRequest);
     const geminiBody = JSON.stringify(geminiBodyObj);
     let response;
-    let usedFallbackModel = false; // true = la reponse utilisee vient du modele de SECOURS (Gemini)
+    let usedFallbackModel = false; // true = la reponse utilisee vient d'un modele de SECOURS (pas Groq gpt-oss-120b)
+    // 19/12/2026 : nom exact du modele qui a effectivement repondu, pour un diagnostic honnete (voir le
+    // log sur la balise [[PLAN]] plus bas) maintenant qu'il y a 4 modeles possibles dans la chaine, et non
+    // plus seulement Groq/Gemini.
+    let respondingModel = 'Groq gpt-oss-120b (principal)';
     let groqQuotaInfo = null;
     res.write(`data: ${JSON.stringify({ reasoning: "Redaction de la reponse...\n" })}\n\n`);
     // 17/12/2026 (correction - voir le commentaire date du 17/12/2026 pres de callGeminiFallback plus
@@ -3001,47 +3044,88 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
     } catch (eQuota) {}
     if (!response.ok) {
       const errData = await response.json().catch(() => ({}));
-      console.error("REPONSE GROQ (principal) ERROR:", JSON.stringify(errData));
+      console.error("REPONSE GROQ (principal, gpt-oss-120b) ERROR:", JSON.stringify(errData));
       const groqStatus = response.status;
-      console.error('Groq (principal) indisponible - bascule vers Gemini (modele de secours)...');
-      response = await callGeminiFallback(geminiBodyObj.messages, geminiBodyObj.temperature);
-      if (response) {
-        console.log('✅ Gemini (secours) a repondu.');
+      // 19/12/2026 (demande de Victor - augmenter le quota gratuit) : avant de basculer sur Gemini (quota
+      // tres limite a 20 requetes/jour), on tente dans l'ordre deux options a quota nettement plus genereux,
+      // avec les memes messages/historique que Groq ci-dessus : 1) openai/gpt-oss-20b sur Groq, qui dispose
+      // de son PROPRE quota separe de gpt-oss-120b (deja utilise comme choix manuel dans MODELS plus haut,
+      // confirme par la doc Groq des limites par modele - console.groq.com/docs/rate-limits) ; 2) Cloudflare
+      // Workers AI (10 000 Neurons/jour gratuits, voir callCloudflareFallback plus haut) - largement superieur
+      // a Gemini. Gemini reste le tout dernier recours, pour preserver son quota quasi inexistant.
+      console.error('Groq gpt-oss-120b (principal) indisponible - tentative avec Groq gpt-oss-20b (quota separe)...');
+      const groqBody20b = JSON.stringify({ ...geminiBodyObj, model: 'openai/gpt-oss-20b', messages: groqMessages });
+      let response20b;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
+        response20b = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${API_KEY}`, "Content-Type": "application/json" },
+          body: groqBody20b
+        });
+        if (response20b.ok || response20b.status !== 503) break;
+        console.error(`GROQ 503 (gpt-oss-20b, tentative ${attempt + 1}/2) - retry dans 2s...`);
+      }
+      console.log('🔍 reponse Groq (gpt-oss-20b) status:', response20b.status, '| ok:', response20b.ok);
+      if (response20b.ok) {
+        response = response20b;
         usedFallbackModel = true;
+        respondingModel = 'Groq gpt-oss-20b (secours 1)';
+        console.log('✅ Groq gpt-oss-20b (secours 1) a repondu.');
       } else {
-        // Groq (principal) ET Gemini (secours) ont tous les deux echoue : plus aucun modele disponible.
-        console.error('GEMINI (secours) indisponible lui aussi - plus aucun modele disponible.');
-        const isQuotaExceeded = groqStatus === 429 || errData.error?.code === 429;
-        if (isQuotaExceeded) {
-          const { resetUTC, displayTime } = getQuotaResetTime();
-          const quotaMsg = `Vous avez atteint la limite de votre conversation pour aujourd'hui. Revenez vers ${displayTime} pour une nouvelle conversation.`;
-          res.write(`data: ${JSON.stringify({ quotaExceeded: true, error: quotaMsg, resetTime: displayTime, resetAt: resetUTC.toISOString() })}\n\n`);
-          res.end();
-          return;
+        const errData20b = await response20b.json().catch(() => ({}));
+        console.error('REPONSE GROQ (gpt-oss-20b) ERROR:', JSON.stringify(errData20b));
+        console.error('Groq gpt-oss-20b indisponible - tentative avec Cloudflare Workers AI (secours 2)...');
+        response = await callCloudflareFallback(geminiBodyObj.messages, geminiBodyObj.temperature);
+        if (response) {
+          console.log('✅ Cloudflare Workers AI (secours 2) a repondu.');
+          usedFallbackModel = true;
+          respondingModel = 'Cloudflare Workers AI (secours 2)';
+        } else {
+          console.error('Cloudflare Workers AI indisponible lui aussi - bascule vers Gemini (dernier recours)...');
+          response = await callGeminiFallback(geminiBodyObj.messages, geminiBodyObj.temperature);
+          if (response) {
+            console.log('✅ Gemini (dernier recours) a repondu.');
+            usedFallbackModel = true;
+            respondingModel = 'Gemini (dernier recours)';
+          } else {
+            // Groq (gpt-oss-120b ET gpt-oss-20b), Cloudflare Workers AI ET Gemini ont tous echoue : plus
+            // aucun modele disponible. L'erreur de reference (errData/groqStatus) reste celle de Groq
+            // gpt-oss-120b, la plus informative (ex: TPM depasse), pour le message final ci-dessous.
+            console.error('GEMINI (dernier recours) indisponible lui aussi - plus aucun modele disponible.');
+            const isQuotaExceeded = groqStatus === 429 || errData.error?.code === 429;
+            if (isQuotaExceeded) {
+              const { resetUTC, displayTime } = getQuotaResetTime();
+              const quotaMsg = `Vous avez atteint la limite de votre conversation pour aujourd'hui. Revenez vers ${displayTime} pour une nouvelle conversation.`;
+              res.write(`data: ${JSON.stringify({ quotaExceeded: true, error: quotaMsg, resetTime: displayTime, resetAt: resetUTC.toISOString() })}\n\n`);
+              res.end();
+              return;
+            }
+            const isOverloaded = groqStatus === 503;
+            if (isOverloaded) {
+              res.write(`data: ${JSON.stringify({ overloaded: true, error: "Guid\u00e9on est momentan\u00e9ment surcharg\u00e9. R\u00e9essayez dans quelques secondes." })}\n\n`);
+              res.end();
+              return;
+            }
+            // "Request too large ... tokens per minute (TPM)" (signale par Victor le 08/11/2026) : la
+            // conversation (historique + message) depasse le quota de tokens par minute de Groq, et tous
+            // les modeles de secours (Groq gpt-oss-20b, Cloudflare, Gemini) ont quand meme echoue aussi.
+            const isTooLarge = groqStatus === 413 || /request too large|tokens per minute|\btpm\b/i.test(errData.error?.message || '');
+            if (isTooLarge) {
+              // 16/12/2026 (demande de Victor) : l'utilisateur doit pouvoir rester sur la meme conversation
+              // aussi longtemps qu'il le souhaite - message reformule en suggestion amicale plutot qu'en
+              // erreur bloquante, envoye via une cle dediee (tooLarge) plutot que le "error" generique
+              // prefixe de "Erreur:" cote frontend.
+              const tooLargeMsg = "Cette conversation est devenue vraiment longue et tous les modeles disponibles ont du mal a traiter tout l'historique d'un coup. Tu peux continuer ici en envoyant un message plus court, ou si tu preferes, demarrer une nouvelle conversation pour repartir sur une base plus legere - comme tu veux.";
+              res.write(`data: ${JSON.stringify({ tooLarge: true, error: tooLargeMsg })}\n\n`);
+              res.end();
+              return;
+            }
+            res.write(`data: ${JSON.stringify({ error: errData.error?.message || JSON.stringify(errData) })}\n\n`);
+            res.end();
+            return;
+          }
         }
-        const isOverloaded = groqStatus === 503;
-        if (isOverloaded) {
-          res.write(`data: ${JSON.stringify({ overloaded: true, error: "Guid\u00e9on est momentan\u00e9ment surcharg\u00e9. R\u00e9essayez dans quelques secondes." })}\n\n`);
-          res.end();
-          return;
-        }
-        // "Request too large ... tokens per minute (TPM)" (signale par Victor le 08/11/2026) : la
-        // conversation (historique + message) depasse le quota de tokens par minute de Groq, et Gemini
-        // (secours, historique complet envoye juste au-dessus) a quand meme echoue lui aussi.
-        const isTooLarge = groqStatus === 413 || /request too large|tokens per minute|\btpm\b/i.test(errData.error?.message || '');
-        if (isTooLarge) {
-          // 16/12/2026 (demande de Victor) : l'utilisateur doit pouvoir rester sur la meme conversation
-          // aussi longtemps qu'il le souhaite - message reformule en suggestion amicale plutot qu'en
-          // erreur bloquante, envoye via une cle dediee (tooLarge) plutot que le "error" generique
-          // prefixe de "Erreur:" cote frontend.
-          const tooLargeMsg = "Cette conversation est devenue vraiment longue et les deux modeles disponibles ont du mal a traiter tout l'historique d'un coup. Tu peux continuer ici en envoyant un message plus court, ou si tu preferes, demarrer une nouvelle conversation pour repartir sur une base plus legere - comme tu veux.";
-          res.write(`data: ${JSON.stringify({ tooLarge: true, error: tooLargeMsg })}\n\n`);
-          res.end();
-          return;
-        }
-        res.write(`data: ${JSON.stringify({ error: errData.error?.message || JSON.stringify(errData) })}\n\n`);
-        res.end();
-        return;
       }
     }
 
@@ -3242,8 +3326,8 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
     // de comportement, uniquement de l'observabilite.
     if (isComplexRequest) {
       console.log(planOpenSeen
-        ? '✅ Balise [[PLAN]] detectee et extraite pour ce message (modele: ' + (usedFallbackModel ? 'Gemini secours' : 'Groq principal') + ').'
-        : '⚠️ Balise [[PLAN]] JAMAIS recue pour ce message isComplexRequest (modele: ' + (usedFallbackModel ? 'Gemini secours' : 'Groq principal') + ') - le modele n a pas suivi la consigne du plan.');
+        ? '✅ Balise [[PLAN]] detectee et extraite pour ce message (modele: ' + respondingModel + ').'
+        : '⚠️ Balise [[PLAN]] JAMAIS recue pour ce message isComplexRequest (modele: ' + respondingModel + ') - le modele n a pas suivi la consigne du plan.');
     }
     reply = stripAllChartTags(reply.replace(/\[GENERATE_IMAGE:\s*[\s\S]+?\]/g, '').replace(/\[CREATE_REMINDER:\s*[^|]+\|[\s\S]+?\]/g, '').replace(/\[\[PLAN\]\][\s\S]*?\[\[\/PLAN\]\]/g, '').replace(/\[\[PLAN\]\][\s\S]*$/g, '')).replace(/^\s*true\s*$/m, '').trim();
 
