@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.476",
-  "last_update": "19/12/2026 11:05:48",
+  "current_version": "1.0.477",
+  "last_update": "19/12/2026 16:04:37",
   "history": [
+    {
+      "version": "1.0.477",
+      "date": "19/12/2026 16:04:37",
+      "type": "auto",
+      "changes": "Compresse le prompt systeme (-12%) pour reduire les 429 TPM Groq"
+    },
     {
       "version": "1.0.476",
       "date": "19/12/2026 11:05:48",
