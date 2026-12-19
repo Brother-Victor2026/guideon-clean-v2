@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.473",
-  "last_update": "18/12/2026 21:02:56",
+  "current_version": "1.0.474",
+  "last_update": "19/12/2026 06:07:24",
   "history": [
+    {
+      "version": "1.0.474",
+      "date": "19/12/2026 06:07:24",
+      "type": "auto",
+      "changes": "Ajoute un diagnostic explicite : le modele a-t-il emis la balise [[PLAN]] ?"
+    },
     {
       "version": "1.0.473",
       "date": "18/12/2026 21:02:56",

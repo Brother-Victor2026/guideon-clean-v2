@@ -3235,6 +3235,16 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
       res.write(`data: ${JSON.stringify((planOpenSeen && !planCloseSeen) ? { reasoning: pending } : { content: pending })}\n\n`);
       pending = '';
     }
+    // 19/12/2026 (diagnostic demande implicitement par le test de Victor du 18/12/2026 - la bulle de
+    // reflexion est restee statique) : on journalise explicitement si le modele a suivi ou non la
+    // consigne du plan [[PLAN]]/[[/PLAN]] pour un message isComplexRequest, afin de ne plus avoir a
+    // SUPPOSER la cause (conforme a la regle de Victor : ne jamais deviner, verifier). Aucun changement
+    // de comportement, uniquement de l'observabilite.
+    if (isComplexRequest) {
+      console.log(planOpenSeen
+        ? '✅ Balise [[PLAN]] detectee et extraite pour ce message (modele: ' + (usedFallbackModel ? 'Gemini secours' : 'Groq principal') + ').'
+        : '⚠️ Balise [[PLAN]] JAMAIS recue pour ce message isComplexRequest (modele: ' + (usedFallbackModel ? 'Gemini secours' : 'Groq principal') + ') - le modele n a pas suivi la consigne du plan.');
+    }
     reply = stripAllChartTags(reply.replace(/\[GENERATE_IMAGE:\s*[\s\S]+?\]/g, '').replace(/\[CREATE_REMINDER:\s*[^|]+\|[\s\S]+?\]/g, '').replace(/\[\[PLAN\]\][\s\S]*?\[\[\/PLAN\]\]/g, '').replace(/\[\[PLAN\]\][\s\S]*$/g, '')).replace(/^\s*true\s*$/m, '').trim();
 
 console.log('🔖 searchSources au moment de l affichage:', JSON.stringify(searchSources));
