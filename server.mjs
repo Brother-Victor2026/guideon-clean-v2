@@ -1917,6 +1917,17 @@ if (user && DB) {
 // taux de change en direct UNIQUEMENT si la question semble porter sur une conversion de devise
 // (evite un appel reseau a Frankfurter a chaque message envoye, meme hors-sujet).
 let factsContext = '';
+// 19/12/2026 (bug confirme en production : Groq gpt-oss-20b a repondu "FACTURE PDF REEL GENERE POUR
+// L'UTILISATEUR" au lieu du vrai lien Markdown cliquable - le modele a recopie le LABEL interne de
+// l'instruction factsContext au lieu de suivre la consigne) : desormais que la reponse peut venir de 4
+// modeles differents aux niveaux d'obeissance aux consignes variables (voir la nouvelle chaine de
+// secours plus bas), on ne peut plus compter uniquement sur le modele pour reproduire fidelement un lien
+// de document reel. Chaque outil qui genere un vrai lien (facture/devis, CV/lettre, contrat, export PDF
+// generique) enregistre ici son lien attendu ; apres la reponse du modele, on verifie que CHAQUE lien
+// attendu est bien present dans la reponse finale, et on l'ajoute nous-memes sinon - plutot que de
+// decouvrir trop tard, comme ici, qu'un document reel genere pour l'utilisateur ne lui a jamais ete
+// presente.
+let requiredLinksThisTurn = [];
 try {
   const nh = getNextBeninHoliday();
   if (nh) {
@@ -2729,6 +2740,7 @@ try {
         const qrUrl = await uploadQrToStorageServer(qrBuf);
         if (qrUrl) {
           factsContext += `\n\nQR CODE REEL GENERE POUR L'UTILISATEUR (genere par le meme outil que "QR code gratuit") - presente ce lien exact a l'utilisateur sous forme d'image Markdown ![QR code](${qrUrl}), ne l'invente ni ne le modifie jamais, et ne decris jamais son contenu visuel (tu n'as pas vu l'image generee) : contenu encode = "${qrText}".`;
+          requiredLinksThisTurn.push({ url: qrUrl, markdown: `![QR code](${qrUrl})` });
         }
       }
     }
@@ -2757,6 +2769,7 @@ try {
           if (invoiceUrl) {
             const docLabel = invoiceData.docType === 'devis' ? 'DEVIS' : 'FACTURE';
             factsContext += `\n\n${docLabel} PDF REEL GENERE POUR L'UTILISATEUR (genere par le meme outil que "Generateur de factures") - presente ce lien exact a l'utilisateur sous forme de lien Markdown cliquable [${docLabel === 'DEVIS' ? 'Télécharger le devis' : 'Télécharger la facture'} (PDF)](${invoiceUrl}), ne l'invente ni ne le modifie jamais, et ne decris jamais un contenu du document que tu n'as pas explicitement dans ce message : client = "${invoiceData.client.name}", nombre de lignes = ${invoiceData.items.length}.`;
+            requiredLinksThisTurn.push({ url: invoiceUrl, markdown: `[${docLabel === 'DEVIS' ? 'Télécharger le devis' : 'Télécharger la facture'} (PDF)](${invoiceUrl})` });
           }
         }
       }
@@ -2786,6 +2799,7 @@ try {
             const letterUrl = await uploadCvOrLetterPdfToStorageServer(letterBuf, true);
             if (letterUrl) {
               factsContext += `\n\nLETTRE DE MOTIVATION PDF REELLE GENEREE POUR L'UTILISATEUR (genere par le meme outil que "Generateur de CV") - presente ce lien exact a l'utilisateur sous forme de lien Markdown cliquable [Télécharger la lettre (PDF)](${letterUrl}), ne l'invente ni ne le modifie jamais, et ne decris jamais un contenu du document que tu n'as pas explicitement dans ce message : expediteur = "${letterData.senderName}".`;
+              requiredLinksThisTurn.push({ url: letterUrl, markdown: `[Télécharger la lettre (PDF)](${letterUrl})` });
             }
           }
         }
@@ -2797,6 +2811,7 @@ try {
             const cvUrl = await uploadCvOrLetterPdfToStorageServer(cvBuf, false);
             if (cvUrl) {
               factsContext += `\n\nCV PDF REEL GENERE POUR L'UTILISATEUR (genere par le meme outil que "Generateur de CV") - presente ce lien exact a l'utilisateur sous forme de lien Markdown cliquable [Télécharger le CV (PDF)](${cvUrl}), ne l'invente ni ne le modifie jamais, et ne decris jamais un contenu du document que tu n'as pas explicitement dans ce message : nom = "${cvData.fullName}".`;
+              requiredLinksThisTurn.push({ url: cvUrl, markdown: `[Télécharger le CV (PDF)](${cvUrl})` });
             }
           }
         }
@@ -2827,6 +2842,7 @@ try {
           if (contractUrl) {
             const labelContract = docTypeContract === 'prestation' ? 'CONTRAT DE PRESTATION' : 'CONTRAT DE BAIL';
             factsContext += `\n\n${labelContract} PDF REEL GENERE POUR L'UTILISATEUR (genere par le meme outil que "Generateur de contrats") - presente ce lien exact a l'utilisateur sous forme de lien Markdown cliquable [Télécharger le contrat (PDF)](${contractUrl}), ne l'invente ni ne le modifie jamais, et precise-lui, si ce n'est pas deja fait plus haut dans cette conversation, que ce document est un modele simple genere automatiquement qui ne constitue pas un conseil juridique et ne remplace pas un contrat redige ou verifie par un professionnel du droit : partie A = "${contractData.partyA.name}", partie B = "${contractData.partyB.name}".`;
+            requiredLinksThisTurn.push({ url: contractUrl, markdown: `[Télécharger le contrat (PDF)](${contractUrl})` });
           }
         }
       }
@@ -2859,6 +2875,7 @@ try {
           const genericPdfUrl = await uploadGenericTextPdfToStorageServer(genericPdfBuf);
           if (genericPdfUrl) {
             factsContext += `\n\nPDF REEL GENERE POUR L'UTILISATEUR a partir de TA reponse precedente dans cette conversation (outil d'export PDF generique, disponible apres n'importe laquelle de tes reponses longues : agent multi-etapes, decomposition d'objectif, recherche approfondie, resume...) - presente ce lien exact sous forme de lien Markdown cliquable [Télécharger en PDF](${genericPdfUrl}), ne l'invente ni ne le modifie jamais, et ne pretends jamais qu'il manque des informations pour le generer puisqu'il est deja pret : titre utilise = "${pdfTitle}".`;
+            requiredLinksThisTurn.push({ url: genericPdfUrl, markdown: `[Télécharger en PDF](${genericPdfUrl})` });
           }
         }
       }
@@ -3330,6 +3347,27 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
         : '⚠️ Balise [[PLAN]] JAMAIS recue pour ce message isComplexRequest (modele: ' + respondingModel + ') - le modele n a pas suivi la consigne du plan.');
     }
     reply = stripAllChartTags(reply.replace(/\[GENERATE_IMAGE:\s*[\s\S]+?\]/g, '').replace(/\[CREATE_REMINDER:\s*[^|]+\|[\s\S]+?\]/g, '').replace(/\[\[PLAN\]\][\s\S]*?\[\[\/PLAN\]\]/g, '').replace(/\[\[PLAN\]\][\s\S]*$/g, '')).replace(/^\s*true\s*$/m, '').trim();
+
+    // 19/12/2026 (bug confirme en production - voir commentaire pres de "requiredLinksThisTurn" plus
+    // haut) : Groq gpt-oss-20b a repondu "FACTURE PDF REEL GENERE POUR L'UTILISATEUR" au lieu du vrai
+    // lien cliquable - le modele a recopie le label interne au lieu de suivre la consigne. Filet de
+    // securite : si un document reel a ete genere ce tour-ci (facture/devis/CV/lettre/contrat/QR/export
+    // PDF) mais que son URL n'apparait nulle part dans la reponse finale du modele, on l'ajoute nous-
+    // memes plutot que de laisser l'utilisateur sans aucun moyen de recuperer un document pourtant deja
+    // genere avec succes.
+    if (requiredLinksThisTurn.length > 0) {
+      for (const link of requiredLinksThisTurn) {
+        if (link.url && !reply.includes(link.url)) {
+          console.error('⚠️ Lien de document reel absent de la reponse du modele (' + respondingModel + ') - ajoute automatiquement :', link.url);
+          const missingChunk = '\n\n' + link.markdown;
+          reply = reply.trim() + missingChunk;
+          // Le flux SSE est deja termine (boucle de lecture finie plus haut) : sans ce chunk
+          // supplementaire, seul le texte enregistre en base serait corrige, pas la bulle deja affichee
+          // a l'ecran de l'utilisateur pendant le streaming - on l'envoie donc aussi en direct ici.
+          try { res.write(`data: ${JSON.stringify({ content: missingChunk })}\n\n`); } catch (eWriteLink) { console.error('Ecriture du lien manquant echouee:', eWriteLink.message); }
+        }
+      }
+    }
 
 console.log('🔖 searchSources au moment de l affichage:', JSON.stringify(searchSources));
     // Ajouter les sources reelles si une recherche a trouve quelque chose

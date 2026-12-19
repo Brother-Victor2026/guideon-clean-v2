@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.475",
-  "last_update": "19/12/2026 06:29:55",
+  "current_version": "1.0.476",
+  "last_update": "19/12/2026 11:05:48",
   "history": [
+    {
+      "version": "1.0.476",
+      "date": "19/12/2026 11:05:48",
+      "type": "auto",
+      "changes": "Filet de securite : garantit que le lien d'un document reel genere est toujours presente a l'utilisateur"
+    },
     {
       "version": "1.0.475",
       "date": "19/12/2026 06:29:55",
