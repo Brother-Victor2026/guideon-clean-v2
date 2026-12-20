@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.479",
-  "last_update": "19/12/2026 21:03:25",
+  "current_version": "1.0.480",
+  "last_update": "20/12/2026 07:30:36",
   "history": [
+    {
+      "version": "1.0.480",
+      "date": "20/12/2026 07:30:37",
+      "type": "auto",
+      "changes": "Reduit l'historique envoye a Groq de 6 a 4 messages pour limiter les 429 TPM"
+    },
     {
       "version": "1.0.479",
       "date": "19/12/2026 21:03:26",

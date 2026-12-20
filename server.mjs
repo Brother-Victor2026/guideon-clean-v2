@@ -3040,7 +3040,15 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
     // choix voulu - corrige ici : on envoie SYSTEM_MSG une seule fois, suivi de la consigne de concision
     // (geminiBodyObj.messages[1], qui n'existe que si isComplexRequest est vrai, ce qui est deja le cas
     // dans cette branche) a la place du doublon.
-    const shortHistForGroq = hist.slice(-6).filter(h=>h&&h.role&&h.content).map(h => ({ role: h.role, content: h.content }));
+    // 20/12/2026 : reduction de 6 a 4 messages d'historique envoyes a Groq (principal + secours 1
+    // gpt-oss-20b, via groqMessages/groqBody plus bas) pour diminuer encore la taille des requetes et
+    // reduire le risque de 429 TPM sur des messages complexes envoyes rapprochee (factures/contrats
+    // generant des reponses structurees assez longues, qui pesent dans les 6 derniers messages gardes).
+    // Note : les logs de production (19/12, 09:56-20:06 UTC) montrent que la chaine de secours (Groq
+    // 20b puis Cloudflare) a chaque fois fini par repondre - aucune erreur 429 n'a ete vue par
+    // l'utilisateur final dans ces cas ; cette reduction vise a augmenter les chances de rester sur le
+    // modele principal (gpt-oss-120b, qui suit la balise [[PLAN]]) plutot qu'a corriger une panne visible.
+    const shortHistForGroq = hist.slice(-4).filter(h=>h&&h.role&&h.content).map(h => ({ role: h.role, content: h.content }));
     const groqMessages = isComplexRequest
       ? [SYSTEM_MSG, geminiBodyObj.messages[1], ...shortHistForGroq, { role: 'user', content: message }]
       : [SYSTEM_MSG, ...shortHistForGroq, { role: 'user', content: message }];
