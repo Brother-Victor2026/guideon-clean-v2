@@ -251,67 +251,21 @@ header{background:linear-gradient(135deg,#1a0533,#0d1f4d);padding:14px 16px;disp
 [data-theme="light"] .msg.user .bub{background:#ffffff!important;border:1px solid #c4b5fd!important;color:#1e1b4b!important}
 [data-theme="light"] .msg.user .mt{color:#6b7280!important}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js">
-
-
-
-function loadProfile(){
-  const tok = localStorage.getItem('gtoken');
-  fetch('/api/profile', {headers: {'Authorization': 'Bearer '+tok}})
-    .then(r=>r.json())
-    .then(d => {
-      document.getElementById('profileData').innerHTML = '👥 ' + d.profile.name + '<br>✉️ ' + d.profile.email;
-      document.getElementById('pn').value = d.profile.name || '';
-      document.getElementById('toneInput').value = d.profile.tone || '';
-      document.getElementById('styleInput').value = d.profile.style || '';
-      loadStats();
-    })
-    .catch(e => document.getElementById('profileData').innerHTML = '❌ ' + e.message);
-}
-function updateProfile(){
-  const tok = localStorage.getItem('gtoken');
-  const tone = document.getElementById('toneInput').value;
-  const style = document.getElementById('styleInput').value;
-  fetch('/api/profile/update', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer '+tok},
-    body: JSON.stringify({tone, style})
-  }).then(r=>r.json()).then(d => alert(d.message || '✅ Sauvegardé')).catch(e => alert('❌ ' + e.message));
-}
-function loadStats(){
-  const tok = localStorage.getItem('gtoken');
-  fetch('/api/feedback/stats', {headers: {'Authorization': 'Bearer '+tok}})
-    .then(r=>r.json())
-    .then(d => document.getElementById('statsData').innerHTML = '📈 Feedback total: ' + d.total_feedbacks + '<br>😊 Satisfaction: ' + d.satisfaction_rate)
-    .catch(e => document.getElementById('statsData').innerHTML = '❌ ' + e.message);
-}
-const API_URL = window.location.origin;
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+// 21/12/2026 (demande de Victor) : ce bloc etait auparavant ecrit A L'INTERIEUR de la balise
+// <script src="...marked.min.js"> ci-dessus. Specification HTML : un <script> qui a un attribut src
+// ignore TOTALEMENT son propre contenu interne (le navigateur charge et execute le fichier externe,
+// jamais le texte entre les balises) - ce code n'a donc jamais tourne, depuis sa creation. Verifie en
+// lisant ce qu'il contenait reellement : functions loadProfile/updateProfile/loadStats dupliquees deux
+// fois dans ce bloc et deja remplacees par une version reellement fonctionnelle ailleurs dans ce fichier
+// (confirme par recherche), un fragment d'upload PDF orphelin (aucune fonction englobante correspondante
+// dans ce bloc), et des fonctions de sous-titres (exportCC37/updateCCSize/clearCC37/updateCCColor) elles
+// aussi deja dupliquees et fonctionnelles ailleurs - tout ce contenu etait du code mort sans perte reelle
+// a le retirer. Seule la logique ci-dessous (verification admin pour masquer le checkbox "Mode
+// temporaire") a ete conservee et reactivee, dans une balise <script> propre et independante.
 document.addEventListener('DOMContentLoaded', async () => {
-  
-  const savedTone = localStorage.getItem('gtone');
-  const savedStyle = localStorage.getItem('gstyle');
-  const savedLang = localStorage.getItem('glang') || 'auto';
-  const savedLength = localStorage.getItem('glength') || 'normal';
-  const savedInst = localStorage.getItem('ginst');
-
-  if (document.getElementById('toneInput') && savedTone) document.getElementById('toneInput').value = savedTone;
-  if (document.getElementById('styleInput') && savedStyle) document.getElementById('styleInput').value = savedStyle;
-  if (document.getElementById('langSelect')) document.getElementById('langSelect').value = savedLang;
-  if (document.getElementById('lengthSelect')) document.getElementById('lengthSelect').value = savedLength;
-  if (document.getElementById('inst') && savedInst) document.getElementById('inst').value = savedInst;
-
-  console.log('📥 Préférences chargées:', {savedTone, savedStyle, savedLang, savedLength, savedInst});
-  
-  // Vérifier l'état tmpChat global
-  try {
-    const tempRes = await fetch('/api/status/temp-mode');
-    const tempData = await tempRes.json();
-    if (tempData.tmpChat) {
-      alert('🔧 Mode développement\n🚀 Nous travaillons sur l\'affichage des conversations de votre historique pour une meilleure performance avec guideon\n📌 Historique désactivé - Réinitialisation en cours...');
-    }
-  } catch(e) { console.error('Erreur tmpChat:', e); }
-  
-  // Masquer le checkbox "Mode temporaire" sauf pour Victor
+  // Masquer le checkbox "Mode temporaire" sauf pour l'admin (Victor)
   try {
     const adminRes = await fetch('/api/is-admin', { headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('gtoken') || '') } });
     const adminData = await adminRes.json();
@@ -319,62 +273,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (tmpCheckbox && !adminData.isAdmin) {
       tmpCheckbox.closest('label').style.display = 'none';
     }
-  } catch(e) { console.error('Erreur admin check:', e); }
+  } catch(e) { console.error('Erreur verification admin (Mode temporaire):', e); }
 });
-      const data = await response.json();
-      if (data.success) {
-        alert(`PDF uploadé: ${data.url}`);
-        document.getElementById('ui').value = `Fichier PDF: ${data.fileName}\nURL: ${data.url}`;
-      } else {
-        alert(`Erreur: ${data.error}`);
-      }
-    } catch(err) {
-      alert(`Upload échoué: ${err.message}`);
-    }
-  });
-});
-
-
-
-function loadProfile(){
-  const tok = localStorage.getItem('gtoken');
-  fetch('/api/profile', {headers: {'Authorization': 'Bearer '+tok}})
-    .then(r=>r.json())
-    .then(d => {
-      document.getElementById('profileData').innerHTML = '👥 ' + d.profile.name + '<br>✉️ ' + d.profile.email;
-      document.getElementById('pn').value = d.profile.name || '';
-      document.getElementById('toneInput').value = d.profile.tone || '';
-      document.getElementById('styleInput').value = d.profile.style || '';
-      loadStats();
-    })
-    .catch(e => document.getElementById('profileData').innerHTML = '❌ ' + e.message);
-}
-function updateProfile(){
-  const tok = localStorage.getItem('gtoken');
-  const tone = document.getElementById('toneInput').value;
-  const style = document.getElementById('styleInput').value;
-  fetch('/api/profile/update', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer '+tok},
-    body: JSON.stringify({tone, style})
-  }).then(r=>r.json()).then(d => alert(d.message || '✅ Sauvegardé')).catch(e => alert('❌ ' + e.message));
-}
-function loadStats(){
-  const tok = localStorage.getItem('gtoken');
-  fetch('/api/feedback/stats', {headers: {'Authorization': 'Bearer '+tok}})
-    .then(r=>r.json())
-    .then(d => document.getElementById('statsData').innerHTML = '📈 Feedback total: ' + d.total_feedbacks + '<br>😊 Satisfaction: ' + d.satisfaction_rate)
-    .catch(e => document.getElementById('statsData').innerHTML = '❌ ' + e.message);
-}
-});
-function exportCC37(){let text='=== TRANSCRIPTION GUIDÉON ===\n\n';const items=document.querySelectorAll('#ccHistory37 div[data-caption]');items.forEach(item=>{text+=item.getAttribute('data-caption')+'\n';});const blob=new Blob([text],{type:'text/plain'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='captions-guideon.txt';a.click();}
-
-
-
-
-
-function updateCCSize(size){const ccHistory=document.getElementById('ccHistory37');if(ccHistory)ccHistory.style.fontSize=size+'px';}function clearCC37(){const ccHistory=document.getElementById('ccHistory37');if(ccHistory)ccHistory.innerHTML='<div style="color:#9db3d9;text-align:center;padding:20px;">Historique effacé</div>';}function exportCC37(){let text='=== TRANSCRIPTION GUIDÉON ===\n';const items=document.querySelectorAll('#ccHistory37 div[data-caption]');items.forEach(item=>{text+=item.getAttribute('data-caption')+'\n';});const blob=new Blob([text],{type:'text/plain'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='captions.txt';a.click();}
-function updateCCColor(color){const ccHistory=document.getElementById('ccHistory37');if(ccHistory){const entries=ccHistory.querySelectorAll('div');entries.forEach(e=>{const textDiv=e.querySelector('[style*="color:#"]');if(textDiv){textDiv.style.color=color;}});}}
 </script>
 <script src="functions.js">function exportCC37(){let text='=== TRANSCRIPTION GUIDÉON ===\n\n';const items=document.querySelectorAll('#ccHistory37 div[data-caption]');items.forEach(item=>{text+=item.getAttribute('data-caption')+'\n';});const blob=new Blob([text],{type:'text/plain'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='captions-guideon.txt';a.click();}
 
