@@ -6491,12 +6491,16 @@ app.get('/api/is-admin', async (req, res) => {
   try {
     const token = req.headers.authorization?.replace('Bearer ', '');
     if (!token) return res.json({ isAdmin: false });
-    
+
     const user = checkToken(token);
     if (!user) return res.json({ isAdmin: false });
-    
+
     // Victor est admin
     const isAdmin = !!ADMIN_EMAIL && user.email === ADMIN_EMAIL;
+    // 21/12/2026 (diagnostic temporaire, demande de Victor : checkbox "Mode temporaire" invisible meme
+    // pour lui) : log sans exposer ADMIN_EMAIL en clair, juste pour confirmer si la comparaison
+    // correspond bien au compte reellement utilise par Victor. A retirer une fois le diagnostic termine.
+    console.log('🔎 /api/is-admin - email connecte:', user.email, '| ADMIN_EMAIL configure:', !!ADMIN_EMAIL, '| correspondance exacte:', isAdmin);
     res.json({ isAdmin });
   } catch(e) { res.json({ isAdmin: false }); }
 });
