@@ -1,7 +1,19 @@
 {
-  "current_version": "1.0.480",
-  "last_update": "20/12/2026 07:30:36",
+  "current_version": "1.0.482",
+  "last_update": "22/12/2026 10:46:20",
   "history": [
+    {
+      "version": "1.0.482",
+      "date": "22/12/2026 10:46:20",
+      "type": "auto",
+      "changes": "chore(version): rattrape le compteur de version auto, fige depuis le 20/12"
+    },
+    {
+      "version": "1.0.481",
+      "date": "22/12/2026 10:45:52",
+      "type": "auto",
+      "changes": "Mode temporaire bloque reellement les autres utilisateurs ; bio du createur breve par defaut (details sur demande) + liens email/WhatsApp cliquables + fix recherche web inutile sur « qui est ton createur » ; identite du createur verifiee par le compte reel connecte (jamais par une simple affirmation dans le chat), avec reconnaissance fiable des le tout premier message de la conversation."
+    },
     {
       "version": "1.0.480",
       "date": "20/12/2026 07:30:37",
