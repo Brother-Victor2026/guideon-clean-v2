@@ -3820,6 +3820,12 @@ console.log('🔖 searchSources au moment de l affichage:', JSON.stringify(searc
       } catch (e) { console.error('task completion detection error:', e.message); }
     }
   } catch(e) {
+    // 22/12/2026, diagnostic temporaire (demande de Victor : "Guideon ne m'a pas repondu du tout"
+    // sur son compte admin) : ce catch n'a jamais logge l'erreur cote serveur (seulement renvoyee
+    // au client en SSE), ce qui explique qu'aucune trace n'apparaissait dans les logs Render malgre
+    // un echec reel. On logge ici le message ET la pile d'appel pour identifier la cause exacte avant
+    // de corriger. A retirer une fois la cause confirmee.
+    console.error('🚨 /api/chat erreur non geree:', e.message, '\n', e.stack);
     if (!res.headersSent) {
       res.status(500).json({ error: e.message });
     } else if (!res.writableEnded) {

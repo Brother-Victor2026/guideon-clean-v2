@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.482",
-  "last_update": "22/12/2026 10:46:20",
+  "current_version": "1.0.483",
+  "last_update": "22/12/2026 11:07:18",
   "history": [
+    {
+      "version": "1.0.483",
+      "date": "22/12/2026 11:07:18",
+      "type": "auto",
+      "changes": "diag(chat): log temporaire de l'erreur non geree dans /api/chat"
+    },
     {
       "version": "1.0.482",
       "date": "22/12/2026 10:46:20",
