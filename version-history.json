@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.483",
-  "last_update": "22/12/2026 11:07:18",
+  "current_version": "1.0.484",
+  "last_update": "22/12/2026 20:14:31",
   "history": [
+    {
+      "version": "1.0.484",
+      "date": "22/12/2026 20:14:31",
+      "type": "auto",
+      "changes": "fix(mode-temporaire): supprime la redirection morte vers /api/chat/temp"
+    },
     {
       "version": "1.0.483",
       "date": "22/12/2026 11:07:18",
