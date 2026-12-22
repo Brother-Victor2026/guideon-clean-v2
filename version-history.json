@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.484",
-  "last_update": "22/12/2026 20:14:31",
+  "current_version": "1.0.485",
+  "last_update": "22/12/2026 20:29:13",
   "history": [
+    {
+      "version": "1.0.485",
+      "date": "22/12/2026 20:29:13",
+      "type": "auto",
+      "changes": "feat(mode-temporaire): complete le message de maintenance affiche aux utilisateurs"
+    },
     {
       "version": "1.0.484",
       "date": "22/12/2026 20:14:31",

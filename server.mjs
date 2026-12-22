@@ -1707,7 +1707,7 @@ app.post('/api/chat', async (req, res) => {
         const adminData = await adminResp.json();
         const tmpActive = Array.isArray(adminData) && adminData[0] && adminData[0].checkboxes && adminData[0].checkboxes.tmpChat === true;
         if (tmpActive) {
-          res.write(`data: ${JSON.stringify({ content: '🔧 Guidéon est temporairement en maintenance. Merci de réessayer dans quelques instants.' })}\n\n`);
+          res.write(`data: ${JSON.stringify({ content: '🔧 Guidéon est actuellement en maintenance. Nous mettons tout en œuvre pour rétablir le service le plus rapidement possible ; merci de réessayer dans quelques instants.\n\nPour toute assistance, contactez notre centre de contact, disponible 24h/24 et 7j/7.\n\nNous vous prions de nous excuser pour la gêne occasionnée.\n\nGuidéon, votre meilleur assistant.' })}\n\n`);
           res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
           res.end();
           return;
