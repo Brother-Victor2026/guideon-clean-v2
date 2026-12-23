@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.485",
-  "last_update": "22/12/2026 20:29:13",
+  "current_version": "1.0.486",
+  "last_update": "23/12/2026 11:41:54",
   "history": [
+    {
+      "version": "1.0.486",
+      "date": "23/12/2026 11:41:54",
+      "type": "auto",
+      "changes": "feat(chat): ajoute un bouton Copier sous chaque message de Guideon"
+    },
     {
       "version": "1.0.485",
       "date": "22/12/2026 20:29:13",
