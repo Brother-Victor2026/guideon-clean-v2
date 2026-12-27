@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.488",
-  "last_update": "27/12/2026 21:55:53",
+  "current_version": "1.0.489",
+  "last_update": "27/12/2026 22:53:59",
   "history": [
+    {
+      "version": "1.0.489",
+      "date": "27/12/2026 22:53:59",
+      "type": "auto",
+      "changes": "fix(prompt): corrige l'instruction obsolete \"Python indisponible\""
+    },
     {
       "version": "1.0.488",
       "date": "27/12/2026 21:55:53",
