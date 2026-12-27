@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.486",
-  "last_update": "23/12/2026 11:41:54",
+  "current_version": "1.0.487",
+  "last_update": "27/12/2026 21:45:24",
   "history": [
+    {
+      "version": "1.0.487",
+      "date": "27/12/2026 21:45:24",
+      "type": "auto",
+      "changes": "fix(e2b): met a jour @e2b/code-interpreter 1.5.1 -> 2.9.1"
+    },
     {
       "version": "1.0.486",
       "date": "23/12/2026 11:41:54",
