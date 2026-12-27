@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.487",
-  "last_update": "27/12/2026 21:45:24",
+  "current_version": "1.0.488",
+  "last_update": "27/12/2026 21:55:53",
   "history": [
+    {
+      "version": "1.0.488",
+      "date": "27/12/2026 21:55:53",
+      "type": "auto",
+      "changes": "fix(python-exec): retire le bandeau \"panne\" obsolete du modal Python"
+    },
     {
       "version": "1.0.487",
       "date": "27/12/2026 21:45:24",
