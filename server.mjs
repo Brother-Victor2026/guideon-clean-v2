@@ -9552,6 +9552,62 @@ app.post('/api/proofread', async (req, res) => {
   }
 });
 
+// Detecteur d'arnaques Mobile Money / WhatsApp (29/12/2026, idee de Victor - feature exclusive
+// "rendre Guideon plus le mien"). Analyse un message suspect colle par l'utilisateur et repere les
+// signes classiques d'arnaque courants en Afrique de l'Ouest (faux gain, code a partager, urgence
+// artificielle, usurpation d'un service Mobile Money, demande d'argent deguisee, lien suspect).
+// IMPORTANT : jamais de verdict absolu ("c'est une arnaque a 100%"), toujours une analyse prudente
+// avec un niveau de risque et des explications, car un faux positif/negatif reste possible.
+async function generateFraudCheckResult(text) {
+  const prompt = `Tu es un expert en prevention des arnaques courantes en Afrique de l'Ouest (faux gains Mobile Money, phishing WhatsApp, usurpation d'agence, demande de code secret, fausses promotions, chantage, faux emplois, etc.). Un utilisateur te colle un message qu'il a recu et qu'il trouve suspect. Analyse-le et reponds EXACTEMENT dans ce format, chaque section precedee de son marqueur sur sa propre ligne :\n\nMARQUEUR_NIVEAU:\n(un seul mot parmi : FAIBLE, MOYEN, ELEVE - ton evaluation prudente du niveau de risque d'arnaque)\n\nMARQUEUR_SIGNAUX:\n(liste a puces des signes precis reperes dans CE message qui justifient ce niveau ; si le message semble normal, dis-le clairement et explique pourquoi)\n\nMARQUEUR_CONSEIL:\n(2 a 3 phrases de conseil concret et actionnable : que faire ou ne pas faire avec ce message precis - ex: ne jamais partager un code recu par SMS, verifier par un autre canal officiel, etc.)\n\nRappel important a respecter : n'affirme JAMAIS avec une certitude absolue que c'est ou n'est pas une arnaque - reste toujours prudent et nuance, car ton analyse ne remplace pas une verification aupres du service officiel concerne.\n\nMessage a analyser : "${text}"`;
+  const messages = [{ role: 'user', content: prompt }];
+  let raw = null;
+  try {
+    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST', headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages, temperature: 0.3, max_tokens: 900 })
+    });
+    if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
+  } catch (e) { console.error('generateFraudCheckResult groq:', e.message); }
+  if (!raw && GEMINI_API_KEY) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'gemini-3.8-flash', messages, temperature: 0.3 })
+      });
+      if (r.ok) { const d = await r.json(); raw = d.choices?.[0]?.message?.content || null; }
+    } catch (e) { console.error('generateFraudCheckResult gemini fallback:', e.message); }
+  }
+  if (!raw) return { ok: false, error: 'Service indisponible pour le moment, réessayez.' };
+  function extractSection(marker, nextMarkers) {
+    const idx = raw.indexOf(marker);
+    if (idx === -1) return '';
+    let end = raw.length;
+    for (const nm of nextMarkers) { const i = raw.indexOf(nm, idx + marker.length); if (i !== -1 && i < end) end = i; }
+    return raw.slice(idx + marker.length, end).trim();
+  }
+  const niveau = extractSection('MARQUEUR_NIVEAU:', ['MARQUEUR_SIGNAUX:', 'MARQUEUR_CONSEIL:']).toUpperCase();
+  const signaux = extractSection('MARQUEUR_SIGNAUX:', ['MARQUEUR_CONSEIL:']);
+  const conseil = extractSection('MARQUEUR_CONSEIL:', []);
+  return { ok: true, niveau: niveau || 'INCONNU', signaux, conseil: conseil || raw };
+}
+app.post('/api/fraud-check', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const text = String(req.body?.text || '').trim();
+    if (!text) return res.status(400).json({ error: 'Message requis' });
+    if (text.length > 3000) return res.status(400).json({ error: 'Message trop long (3000 caractères maximum)' });
+    const out = await generateFraudCheckResult(text);
+    if (!out.ok) return res.status(502).json({ error: out.error });
+    res.json({ ok: true, niveau: out.niveau, signaux: out.signaux, conseil: out.conseil });
+  } catch (e) {
+    console.error('ERREUR /api/fraud-check:', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // ===== MINI-OUTILS GENERES A LA DEMANDE (idée 5, 28-29/11/2026) =====
 // Securite : le HTML genere n'est JAMAIS insere directement dans la page principale de Guideon
 // (qui contient le jeton d'authentification en localStorage). Il est renvoye tel quel au client,
