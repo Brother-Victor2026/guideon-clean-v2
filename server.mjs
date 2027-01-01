@@ -8095,6 +8095,86 @@ app.delete('/api/budget/:id', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Gestion de stock simple pour petits commerces (30/12/2026-01/01/2027, idee de Victor - feature
+// exclusive "rendre Guideon plus le mien", 2/4). Meme patron exact que /api/budget (entrees/sorties),
+// mais pour des produits : type 'in' (entree/reapprovisionnement) ou 'out' (sortie/vente), avec un
+// seuil d'alerte optionnel par produit. Table stock_movements creee via migration Supabase dediee
+// (RLS active, acces via sbAdmin cote serveur uniquement, filtre user_id comme les autres outils).
+const STOCK_MOVEMENT_TYPES = ['in', 'out'];
+app.post('/api/stock', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const type = req.body?.type;
+    if (!STOCK_MOVEMENT_TYPES.includes(type)) return res.status(400).json({ error: 'Type requis : "in" (entrée) ou "out" (sortie)' });
+    const productName = typeof req.body?.product_name === 'string' ? req.body.product_name.trim().slice(0, 60) : '';
+    if (!productName) return res.status(400).json({ error: 'Nom du produit requis' });
+    const quantity = parseFloat(req.body?.quantity);
+    if (!isFinite(quantity) || quantity <= 0) return res.status(400).json({ error: 'Quantité invalide' });
+    const unit = typeof req.body?.unit === 'string' ? req.body.unit.trim().slice(0, 20) || null : null;
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 200) || null : null;
+    let alertThreshold = null;
+    if (req.body?.alert_threshold !== undefined && req.body?.alert_threshold !== null && req.body?.alert_threshold !== '') {
+      const t = parseFloat(req.body.alert_threshold);
+      if (isFinite(t) && t >= 0) alertThreshold = t;
+    }
+    let entryDate = req.body?.entry_date ? String(req.body.entry_date).slice(0, 10) : null;
+    if (entryDate && !/^\d{4}-\d{2}-\d{2}$/.test(entryDate)) entryDate = null;
+    const row = { user_id: String(user.id), type, product_name: productName, quantity, unit, alert_threshold: alertThreshold, note };
+    if (entryDate) row.entry_date = entryDate;
+    const { data, error } = await sbAdmin.from('stock_movements').insert(row).select().single();
+    if (error) throw error;
+    res.json({ ok: true, movement: data });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/stock', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const { data, error } = await sbAdmin.from('stock_movements')
+      .select('id,type,product_name,quantity,unit,alert_threshold,note,entry_date,created_at')
+      .eq('user_id', String(user.id))
+      .order('entry_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(500);
+    if (error) throw error;
+    const movements = data || [];
+    // Agregation par produit : solde (entrees - sorties), derniere unite vue, dernier seuil d'alerte defini
+    const byProduct = new Map();
+    // On parcourt du plus ancien au plus recent pour que "dernier vu" soit vraiment le plus recent
+    const chronological = [...movements].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    for (const m of chronological) {
+      const key = m.product_name;
+      if (!byProduct.has(key)) byProduct.set(key, { product_name: key, balance: 0, unit: null, alert_threshold: null });
+      const p = byProduct.get(key);
+      p.balance += (m.type === 'in' ? 1 : -1) * Number(m.quantity);
+      if (m.unit) p.unit = m.unit;
+      if (m.alert_threshold !== null && m.alert_threshold !== undefined) p.alert_threshold = Number(m.alert_threshold);
+    }
+    const products = Array.from(byProduct.values()).map(p => ({
+      ...p,
+      low: p.alert_threshold !== null && p.balance <= p.alert_threshold
+    })).sort((a, b) => a.product_name.localeCompare(b.product_name, 'fr'));
+    res.json({ ok: true, movements, products });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/stock/:id', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    const user = checkToken(token);
+    if (!user) return res.status(401).json({ error: 'Non autorisé' });
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'Identifiant invalide' });
+    const { error } = await sbAdmin.from('stock_movements').delete().eq('id', id).eq('user_id', String(user.id));
+    if (error) throw error;
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.post('/api/weight', async (req, res) => {
   try {
     const token = req.headers.authorization?.split(' ')[1];
