@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.492",
-  "last_update": "01/01/2027 01:09:25",
+  "current_version": "1.0.493",
+  "last_update": "01/01/2027 01:15:35",
   "history": [
+    {
+      "version": "1.0.493",
+      "date": "01/01/2027 01:15:35",
+      "type": "auto",
+      "changes": "feat(unites-locales): ajoute le convertisseur de sacs/bidons (3/4)"
+    },
     {
       "version": "1.0.492",
       "date": "01/01/2027 01:09:25",
