@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.493",
-  "last_update": "01/01/2027 01:15:35",
+  "current_version": "1.0.494",
+  "last_update": "01/01/2027 01:21:37",
   "history": [
+    {
+      "version": "1.0.494",
+      "date": "01/01/2027 01:21:37",
+      "type": "auto",
+      "changes": "feat(transport): ajoute les conseils transport local, sans tarif invente (4/4)"
+    },
     {
       "version": "1.0.493",
       "date": "01/01/2027 01:15:35",
