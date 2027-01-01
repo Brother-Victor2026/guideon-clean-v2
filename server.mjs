@@ -1960,14 +1960,30 @@ app.post('/api/chat', async (req, res) => {
     const visualBoost = wantsVisual ? "\n\nIMPORTANT: la demande actuelle de l'utilisateur appelle "
       + "clairement un contenu visuel ou narratif. Tu DOIS terminer ta reponse par la balise "
       + "[GENERATE_IMAGE: description en anglais] decrivant ce qui a ete demande ou raconte." : '';
-    // Charger memories utilisateureturn
+    // Charger memories utilisateur
+    // Priorisation (01/01/2027, demande de Victor - renforcer la memoire pour qu'elle serve mieux
+    // chaque utilisateur) : avant, seuls les 20 souvenirs les PLUS RECENTS etaient envoyes au prompt -
+    // si un utilisateur accumule beaucoup de petits faits recents, un fait important mais plus ancien
+    // (son prenom, son objectif) pouvait etre silencieusement exclu. On recupere maintenant jusqu'a 100
+    // souvenirs (marge large, aucun utilisateur actuel n'en a plus d'une vingtaine), on met TOUJOURS en
+    // premier les categories prioritaires (Prenom, Objectif), puis on complete avec les plus recents des
+    // autres categories jusqu'a la limite de 20 - la taille totale envoyee au modele ne change donc pas.
   let memoriesText = '';
   if (user && user.id) {
     try {
-      const memRes = await fetch(`${DB}/memories?user_id=eq.${user.id}&order=updated_at.desc&limit=20`, { headers: SB });
+      const memRes = await fetch(`${DB}/memories?user_id=eq.${user.id}&order=updated_at.desc&limit=100`, { headers: SB });
       const mems = await memRes.json();
       if (Array.isArray(mems) && mems.length > 0) {
-        memoriesText = '\n\nMEMOIRES SUR CET UTILISATEUR (infos retenues des conversations precedentes):\n' + mems.map(m => '- ' + m.content).join('\n');
+        function memCategoryKey(s) {
+          const idx = String(s || '').indexOf(':');
+          const key = idx !== -1 ? String(s).slice(0, idx) : String(s || '');
+          return key.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        }
+        const PRIORITY_MEM_CATEGORIES = ['prenom', 'objectif'];
+        const priorityMems = mems.filter(m => PRIORITY_MEM_CATEGORIES.includes(memCategoryKey(m.content)));
+        const otherMems = mems.filter(m => !PRIORITY_MEM_CATEGORIES.includes(memCategoryKey(m.content)));
+        const selectedMems = [...priorityMems, ...otherMems].slice(0, 20);
+        memoriesText = '\n\nMEMOIRES SUR CET UTILISATEUR (infos retenues des conversations precedentes):\n' + selectedMems.map(m => '- ' + m.content).join('\n');
       }
     } catch(e) { console.error('memories load error:', e.message); }
   }
@@ -3713,7 +3729,15 @@ console.log('🔖 searchSources au moment de l affichage:', JSON.stringify(searc
       }
     }
     // Extraire et sauvegarder memories en arriere-plan
-    if (reply && user && user.id) { // EXTRACTION MEMORIES ACTIVE (via Groq, modele gpt-oss-20b)
+    // Reduction de charge Groq (01/01/2027, demande de Victor - renforcer la memoire sans gaspiller
+    // le quota gratuit partage par tous les utilisateurs) : un message tres court (salutation, accuse
+    // de reception, oui/non, emoji seul...) ne contient quasiment jamais de fait personnel durable a
+    // extraire - on economise l'appel Groq dans ce cas. Seuil volontairement prudent (12 caracteres,
+    // 3 mots minimum) pour ne jamais risquer de rater un vrai fait court mais reel (ex: "je suis Ali").
+    const memMsgTrim = String(message || '').trim();
+    const memMsgWordCount = memMsgTrim.split(/\s+/).filter(Boolean).length;
+    const memMsgTooShort = memMsgTrim.length < 12 || memMsgWordCount < 3;
+    if (reply && user && user.id && !memMsgTooShort) { // EXTRACTION MEMORIES ACTIVE (via Groq, modele gpt-oss-20b)
       try {
         const extractRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
@@ -3734,13 +3758,32 @@ console.log('🔖 searchSources au moment de l affichage:', JSON.stringify(searc
         const facts = extractData?.choices?.[0]?.message?.content?.trim() || '';
         if (facts && facts !== 'AUCUN') {
           const lines = facts.split('\n').filter(l => l.startsWith('-')).map(l => l.slice(1).trim()).filter(Boolean);
-          const existRes = await fetch(`${DB}/memories?user_id=eq.${user.id}&select=id,content`, { headers: SB });
+          const existRes = await fetch(`${DB}/memories?user_id=eq.${user.id}&select=id,content,updated_at`, { headers: SB });
           const existingMems = await existRes.json();
           const existingList = Array.isArray(existingMems) ? existingMems : [];
           function gMemKey(s) {
             const idx = String(s || '').indexOf(':');
             const key = idx !== -1 ? String(s).slice(0, idx) : String(s || '');
             return key.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+          }
+          // Plafond par utilisateur (01/01/2027, demande de Victor - eviter une croissance illimitee
+          // sur plusieurs mois/annees d'usage). Avant CHAQUE insertion d'un nouveau souvenir, si
+          // l'utilisateur a deja atteint le plafond, on supprime le souvenir le PLUS ANCIEN parmi les
+          // categories NON prioritaires (jamais Prenom/Objectif, protegees) pour faire de la place.
+          // Si aucun candidat non-prioritaire n'existe (cas extreme), on n'empeche PAS l'insertion :
+          // mieux vaut depasser temporairement le plafond que perdre ou bloquer un fait reel.
+          const MEM_CAP_PER_USER = 50;
+          const MEM_PRIORITY_CATEGORIES = ['prenom', 'objectif'];
+          async function pruneOldestIfAtCap() {
+            if (existingList.length < MEM_CAP_PER_USER) return;
+            const candidates = existingList
+              .filter(m => !MEM_PRIORITY_CATEGORIES.includes(gMemKey(m.content)))
+              .sort((a, b) => new Date(a.updated_at || 0) - new Date(b.updated_at || 0));
+            const oldest = candidates[0];
+            if (!oldest) return;
+            const delRes = await fetch(`${DB}/memories?id=eq.${oldest.id}`, { method: 'DELETE', headers: SB });
+            if (!delRes.ok) { console.error('memories prune error:', delRes.status, await delRes.text()); return; }
+            existingList.splice(existingList.indexOf(oldest), 1);
           }
           for (const fact of lines) {
             const normFact = fact.toLowerCase().trim();
@@ -3761,14 +3804,20 @@ console.log('🔖 searchSources au moment de l affichage:', JSON.stringify(searc
                 body: JSON.stringify({ content: fact, updated_at: new Date().toISOString() })
               });
               if (!upRes.ok) console.error('memories update error:', upRes.status, await upRes.text());
-              existingList.splice(existingList.indexOf(keyMatch), 1, { id: keyMatch.id, content: fact });
+              existingList.splice(existingList.indexOf(keyMatch), 1, { id: keyMatch.id, content: fact, updated_at: new Date().toISOString() });
             } else {
+              await pruneOldestIfAtCap();
               const insRes = await fetch(`${DB}/memories`, {
                 method: 'POST',
-                headers: { ...SB, 'Prefer': 'return=minimal' },
+                headers: { ...SB, 'Prefer': 'return=representation' },
                 body: JSON.stringify({ user_id: user.id, content: fact })
               });
-              if (!insRes.ok) console.error('memories insert error:', insRes.status, await insRes.text());
+              if (!insRes.ok) { console.error('memories insert error:', insRes.status, await insRes.text()); }
+              else {
+                const inserted = await insRes.json();
+                const row = Array.isArray(inserted) ? inserted[0] : inserted;
+                if (row && row.id) existingList.push({ id: row.id, content: fact, updated_at: row.updated_at || new Date().toISOString() });
+              }
             }
           }
         }

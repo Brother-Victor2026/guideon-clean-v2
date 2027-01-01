@@ -1,7 +1,13 @@
 {
-  "current_version": "1.0.494",
-  "last_update": "01/01/2027 01:21:37",
+  "current_version": "1.0.495",
+  "last_update": "01/01/2027 21:28:15",
   "history": [
+    {
+      "version": "1.0.495",
+      "date": "01/01/2027 21:28:15",
+      "type": "auto",
+      "changes": "feat(memoire): ameliore la gestion de la memoire utilisateur (task #231)"
+    },
     {
       "version": "1.0.494",
       "date": "01/01/2027 01:21:37",
