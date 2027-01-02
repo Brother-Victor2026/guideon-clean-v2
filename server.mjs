@@ -1033,7 +1033,7 @@ async function callStabilityAI(rawPrompt) {
     const transData = await transResp.json();
     const englishPrompt = transData.choices?.[0]?.message?.content?.trim() || rawPrompt;
     console.error('Prompt envoye a Pollinations:', englishPrompt);
-    const pollinationsUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(englishPrompt)}?width=1024&height=1024&nologo=true&enhance=true`;
+    const pollinationsUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(englishPrompt)}?width=1024&height=1024&nologo=true&enhance=true&model=flux`;
     let imgResp = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt > 0) { console.error('Pollinations: nouvelle tentative...'); await new Promise(r => setTimeout(r, 2000)); }
@@ -3387,6 +3387,11 @@ const sysContent = (userRealName ?`Prenom reel de l'utilisateur (donnee fiable d
                   } else if (imgUrl) {
                     res.write(`data: ${JSON.stringify({ image: imgUrl })}\n\n`);
                     savedImageUrl = imgUrl;
+                  } else {
+                    // 02/01/2027 : avant cette correction, un echec non lie a la limite de 45s (timeout
+                    // ou erreur reseau du service gratuit Pollinations apres ses 2 tentatives internes)
+                    // ne produisait AUCUN message : l'utilisateur ne voyait ni image ni explication.
+                    res.write(`data: ${JSON.stringify({ content: "\n\n⚠️ La generation d'image a echoue (service gratuit temporairement indisponible). Reessaie, si possible avec une description un peu differente." })}\n\n`);
                   }
                 } catch (e) {}
               }
@@ -3904,7 +3909,7 @@ app.post('/api/image', async (req, res) => {
     const englishPrompt = transData.choices?.[0]?.message?.content?.trim() || prompt;
     const imgUrl = await callStabilityAI(englishPrompt);
     if (imgUrl === '__RATE_LIMIT_45S__') return res.status(429).json({ error: "Le service gratuit de generation d'image limite a 1 image toutes les 45 secondes. Reessaie dans un instant." });
-    if (!imgUrl) return res.status(500).json({ error: 'Image non generee' });
+    if (!imgUrl) return res.status(500).json({ error: "La generation d'image a echoue (service gratuit temporairement indisponible). Reessaie, si possible avec une description un peu differente." });
     let comment = 'Voici votre image !';
     try {
       const commentResp = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { "Authorization": `Bearer ${API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: `En une seule phrase tres courte en francais, presente cette image sans utiliser les mots 'Voici', 'portrait', 'illustration'. Description: "${englishPrompt}". Reponds uniquement avec la phrase, sans guillemets, sans markdown.` }], max_tokens: 500, reasoning_effort: "low" }) });
